@@ -22,7 +22,7 @@ class IntakeApp extends StatelessWidget {
       ),
     ],
     child: MaterialApp.router(
-      title: 'ANC विज़िट सहायक · ANC visit assistant',
+      title: 'ASHA Saathi',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: _router,

@@ -119324,7 +119324,7 @@ $0(){return this.a},
 $S(){return this.b.i("0()")}}
 A.a0w.prototype={
 L(a){var s=A.b([A.bjB(new A.ayC(),t.Oi),A.bjB(new A.ayD(),t.gh)],t.Ds)
-return A.bGI(new A.MR(this.c,"ANC \u0935\u093f\u091c\u093c\u093f\u091f \u0938\u0939\u093e\u092f\u0915 \xb7 ANC visit assistant",A.bBn(B.aB,B.TW),!1,null),s)}}
+return A.bGI(new A.MR(this.c,"ASHA Saathi",A.bBn(B.aB,B.TW),!1,null),s)}}
 A.ayC.prototype={
 $1(a){return $.alz().$1$0(t.Oi)},
 $S:756}

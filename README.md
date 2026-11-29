@@ -1,4 +1,4 @@
-# ANC Visit Assistant: voice-first ANC home visits for ASHA workers
+# ASHA Saathi: voice-first ANC home visits for ASHA workers
 
 ASHA workers write each pregnancy (ANC) home visit into a diary, a register, a due list and
 sometimes a referral slip, often three to five times by hand. This app lets the ASHA **talk
