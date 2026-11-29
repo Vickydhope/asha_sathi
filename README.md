@@ -5,6 +5,9 @@ sometimes a referral slip, often three to five times by hand. This app lets the 
 through the visit while she is in the house**. A real-time voice agent fills in the form as she
 speaks, flags danger signs immediately, and produces the paperwork at the end.
 
+> **Run it:** `docker compose up --build`, wait 3–5 minutes on the first run, then open http://localhost:3000.
+> No keys needed. See [How to run it](#how-to-run-it).
+
 - **हिंदी, मराठी or English, chosen in Settings** (⚙️ on the start screen). The agent listens and speaks in that language, the whole form is labelled in it (with English alongside for Hindi and Marathi), and mixed speech still works: *"Sunita, 24 saal, aathva mahina, BP 150 by 100"* fills four fields at once.
 - **Only the next relevant step** appears on screen. Each step is an A2UI v1.0 surface sent over LiveKit RPC.
 - **Tap or type any time.** Voice and touch stay in sync, and the agent never re-asks something already answered.
@@ -34,41 +37,57 @@ speaks, flags danger signs immediately, and produces the paperwork at the end.
         └──── token_server.py (holds the LiveKit keys; the app never does)
 ```
 
-## Quick start (Docker, one command)
+## How to run it
+
+**You need:** Docker (Docker Desktop on Mac/Windows), an internet connection, and port 3000 free.
+No API keys and no `.env` file are needed.
+
+1. **Clone the repo**
+   ```bash
+   git clone https://github.com/Vickydhope/asha_sathi.git
+   cd asha_sathi
+   ```
+2. **Start it**
+   ```bash
+   docker compose up --build
+   ```
+   The first run takes about **3–5 minutes** (it downloads the base images and installs Python packages).
+   Later runs start in seconds.
+3. **Open http://localhost:3000** in Chrome or Edge once the build has finished.
+
+**What you will see without keys:** the start screen with two demo ASHAs and their patients. Pressing the
+round *Start visit* button shows **"LiveKit key not set"**. That is expected: voice needs a LiveKit key.
+
+**Stop it:** `Ctrl + C`, or `docker compose down` (add `-v` to also delete the saved visits).
+
+### Turn on voice (optional)
 
 ```bash
-docker compose up --build
-# open http://localhost:3000
-```
-
-The web image serves **`frontend/build/web`, a prebuilt `flutter build web --release` of `frontend/lib`**, so
-it starts in seconds without downloading the Flutter SDK. To build the web app from source instead (about 5–10 min),
-point the `web` service at the source Dockerfile:
-
-```yaml
-  web:
-    build: { context: ./frontend, dockerfile: Dockerfile.source }
-```
-
-The app starts **without any keys**. Pressing the round *Start visit* button shows *"LiveKit key not set"*, and
-the `agent` container logs the same and exits cleanly. To turn on voice:
-
-```bash
-cp .env.example .env      # fill in LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET
+cp .env.example .env     # fill in LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET (and SARVAM_API_KEY)
 docker compose up --build
 ```
 
-| Service | What it does | Port |
-|---|---|---|
-| `web` | Flutter web build served by nginx; proxies `/api/*` to `token` | **3000** (`WEB_PORT` to change) |
-| `token` | `backend/token_server.py`: issues participant tokens and serves saved visits (`/api/ashas`, `/api/visits`) | 8000 (internal) |
-| `agent` | `backend/agent.py start`: the voice agent worker (auto-dispatched into every room) | – |
+Allow microphone access when the browser asks. The mic works on `localhost` without HTTPS.
 
-Use Chrome or Edge and allow microphone access. `localhost` counts as a secure context, so the
-mic works over plain http there.
+### If something goes wrong
 
-> If localhost:3000 shows a different app you ran there before, that's its cached service
-> worker. Hard-reload (Cmd/Ctrl + Shift + R) or clear the site data.
+| Problem | Fix |
+|---|---|
+| Page says "connection refused" | The build is still running. Wait until `docker compose` shows all three containers started |
+| Port 3000 is already in use | `WEB_PORT=3100 docker compose up --build`, then open http://localhost:3100 |
+| A different old app shows on :3000 | Hard-reload with Cmd/Ctrl + Shift + R (an old cached service worker) |
+
+### What runs
+
+| Service | What it does |
+|---|---|
+| `web` | The app on port **3000** (nginx), forwards `/api/*` to `token` |
+| `token` | Gives the app a LiveKit token and serves patients and saved visits |
+| `agent` | The voice agent. Without keys it logs "key not set" and waits |
+
+The web app is served from `frontend/build/web`, a prebuilt `flutter build web --release` of `frontend/lib`,
+so Docker does not need to download Flutter. To build it from source instead (about 5–10 minutes more), use
+`build: { context: ./frontend, dockerfile: Dockerfile.source }` for the `web` service in `docker-compose.yml`.
 
 ## Environment variables
 
