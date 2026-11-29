@@ -69,6 +69,18 @@ docker compose up --build
 
 Allow microphone access when the browser asks. The mic works on `localhost` without HTTPS.
 
+### Public HTTPS link (optional, for hosting on a server)
+
+The mic only works over HTTPS. On a server with your `.env`, this also starts a free Cloudflare tunnel
+(no domain or account needed):
+
+```bash
+docker compose --profile public up -d --build
+docker compose logs tunnel | grep trycloudflare     # prints https://<random>.trycloudflare.com
+```
+
+The link changes whenever the `tunnel` container restarts. Anyone with it uses your LiveKit/Sarvam credits.
+
 ### If something goes wrong
 
 | Problem | Fix |

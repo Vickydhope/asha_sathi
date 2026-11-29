@@ -7,6 +7,18 @@ services:
       - "${WEB_PORT:-3000}:3000"   # WEB_PORT=3100 docker compose up  if 3000 is busy
     depends_on:
       - token
+    restart: unless-stopped
+
+  # Optional public HTTPS link (free *.trycloudflare.com, no domain or account). Not started by default:
+  #   docker compose --profile public up -d   then   docker compose logs tunnel | grep trycloudflare
+  # The URL changes whenever this container restarts.
+  tunnel:
+    image: cloudflare/cloudflared:2025.1.0
+    command: ["tunnel", "--no-autoupdate", "--url", "http://web:3000"]
+    depends_on:
+      - web
+    profiles: ["public"]
+    restart: unless-stopped
 
   token:
     build: ./backend
