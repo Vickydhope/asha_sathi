@@ -700,7 +700,8 @@ async def entrypoint(ctx: JobContext) -> None:
             asyncio.ensure_future(
                 ctx.room.local_participant.set_attributes({"saathi.error": friendly_error(ev.error)}))
 
-    await session.start(room=ctx.room, agent=agent)
+    # Health data: no audio or transcript recording to LiveKit Cloud (livekit-agents defaults to record=True).
+    await session.start(room=ctx.room, agent=agent, record=False)
     asyncio.ensure_future(watchdog())
 
 
