@@ -1,0 +1,133 @@
+import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/error/result.dart';
+import '../domain/entities/visit_history.dart';
+import '../domain/repositories/visit_history_repository.dart';
+
+// ---- wire models (shape of backend/token_server.py responses) -> entities ----
+
+class AshaModel {
+  const AshaModel(this.json);
+  final Map<String, dynamic> json;
+
+  AshaProfile toEntity() => AshaProfile(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    village: (json['village'] as String?) ?? '',
+  );
+}
+
+class VisitSummaryModel {
+  const VisitSummaryModel(this.json);
+  final Map<String, dynamic> json;
+
+  VisitSummary toEntity() => VisitSummary(
+    id: json['id'] as String,
+    patientName: json['patient_name'] as String,
+    village: (json['village'] as String?) ?? '',
+    date: DateTime.parse(json['created_at'] as String).toLocal(),
+    riskLevel: (json['risk_level'] as String?) ?? 'normal',
+    nextVisit: DateTime.parse(json['next_visit'] as String),
+    month: (json['month'] as num?)?.toInt(),
+  );
+}
+
+class VisitDetailModel {
+  const VisitDetailModel(this.json);
+  final Map<String, dynamic> json;
+
+  VisitDetail toEntity() {
+    final record = json['record'] as Map<String, dynamic>;
+    final s = record['state'] as Map<String, dynamic>;
+    final risk = (record['risk'] as Map<String, dynamic>?) ?? const {};
+    final sys = s['bp_systolic'], dia = s['bp_diastolic'];
+    List<String> strings(Object? v) =>
+        (v as List?)?.whereType<String>().toList() ?? const [];
+    return VisitDetail(
+      summary: VisitSummaryModel({...json, 'month': s['pregnancy_month']})
+          .toEntity(),
+      age: (s['age'] as num?)?.toInt(),
+      checkups: (s['anc_checkups_done'] as num?)?.toInt(),
+      bp: sys == null ? null : '$sys/${dia ?? '?'}',
+      hb: (s['hb'] as num?)?.toDouble(),
+      weightKg: (s['weight_kg'] as num?)?.toDouble(),
+      dangerSigns: strings(s['danger_sign_labels']),
+      medicines: (s['medicines_summary'] as String?) ?? '',
+      deliveryPlace: s['delivery_place'] as String?,
+      riskReasons: strings(risk['reasons']),
+      riskAction: (risk['action'] as String?) ?? '',
+      records: strings(record['records']),
+    );
+  }
+}
+
+// ---- repositories ----
+
+class VisitHistoryRepositoryImpl implements VisitHistoryRepository {
+  VisitHistoryRepositoryImpl(this._dio, {required this.apiBase});
+
+  final Dio _dio;
+
+  /// Base of the API, e.g. `http://localhost:3000/api/` (same origin as the token endpoint).
+  final Uri apiBase;
+
+  Future<Result<T>> _get<T>(String path, T Function(dynamic data) parse) async {
+    try {
+      final res = await _dio.getUri<dynamic>(apiBase.resolve(path));
+      return Result.success(parse(res.data));
+    } on DioException catch (e) {
+      final body = e.response?.data;
+      return Result.failure(
+        Failure(
+          body is Map && body['error'] is String
+              ? body['error'] as String
+              : 'Server unreachable',
+        ),
+      );
+    } on Object catch (e) {
+      return Result.failure(Failure('Bad server response: $e'));
+    }
+  }
+
+  @override
+  Future<Result<List<AshaProfile>>> ashas() => _get(
+    'ashas',
+    (d) => [
+      for (final j in d as List)
+        AshaModel(j as Map<String, dynamic>).toEntity(),
+    ],
+  );
+
+  @override
+  Future<Result<List<VisitSummary>>> recentVisits(String ashaId) => _get(
+    'visits?asha=${Uri.encodeQueryComponent(ashaId)}&limit=20',
+    (d) => [
+      for (final j in d as List)
+        VisitSummaryModel(j as Map<String, dynamic>).toEntity(),
+    ],
+  );
+
+  @override
+  Future<Result<bool>> voiceReady() =>
+      _get('health', (d) => (d as Map)['keys_set'] == true);
+
+  @override
+  Future<Result<VisitDetail>> visit(String id) => _get(
+    'visits/${Uri.encodeComponent(id)}',
+    (d) => VisitDetailModel(d as Map<String, dynamic>).toEntity(),
+  );
+}
+
+class ProfileRepositoryImpl implements ProfileRepository {
+  ProfileRepositoryImpl(this._prefs);
+
+  static const _key = 'asha_id';
+  final SharedPreferences _prefs;
+
+  @override
+  String? get ashaId => _prefs.getString(_key);
+
+  @override
+  Future<void> setAshaId(String id) => _prefs.setString(_key, id);
+}

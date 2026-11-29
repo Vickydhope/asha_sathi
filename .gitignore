@@ -1,0 +1,5 @@
+.env
+backend/.venv/
+__pycache__/
+backend/saathi.db*
+.DS_Store

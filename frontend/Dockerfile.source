@@ -1,0 +1,18 @@
+# --- build the Flutter web app (Flutter 3.50.1 = the version pubspec.lock was resolved with) ---
+FROM debian:bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git curl unzip xz-utils ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git /flutter
+ENV PATH="/flutter/bin:$PATH"
+RUN flutter config --no-analytics --enable-web && flutter precache --web
+WORKDIR /app
+COPY pubspec.yaml pubspec.lock ./
+RUN flutter pub get
+COPY . .
+RUN flutter build web --release
+
+# --- serve it on :3000, proxy /api to the token server ---
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/build/web /usr/share/nginx/html
+EXPOSE 3000

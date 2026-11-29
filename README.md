@@ -1,0 +1,264 @@
+# ANC Visit Assistant: voice-first ANC home visits for ASHA workers
+
+ASHA workers write each pregnancy (ANC) home visit into a diary, a register, a due list and
+sometimes a referral slip, often three to five times by hand. This app lets the ASHA **talk
+through the visit while she is in the house**. A real-time voice agent fills in the form as she
+speaks, flags danger signs immediately, and produces the paperwork at the end.
+
+- **हिंदी, मराठी or English, chosen in Settings** (⚙️ on the start screen). The agent listens and speaks in that language, the whole form is labelled in it (with English alongside for Hindi and Marathi), and mixed speech still works: *"Sunita, 24 saal, aathva mahina, BP 150 by 100"* fills four fields at once.
+- **Only the next relevant step** appears on screen. Each step is an A2UI v1.0 surface sent over LiveKit RPC.
+- **Tap or type any time.** Voice and touch stay in sync, and the agent never re-asks something already answered.
+- **Danger signs come from fixed rules, not the LLM.** For example, high BP plus headache, blurred vision or swelling is flagged as possible pre-eclampsia, with the action "refer to PHC today, call 108".
+- **Each Saathi has her own list of women.** After *Start visit* the agent first asks *who* the visit is for. She says a name or taps it, and the form starts prefilled from that woman's record (name, age, month, last BP and Hb), or she adds a new woman.
+- **Every confirmed visit is saved** (SQLite in a Docker volume) and shows under **Recent visits** on the start screen. Tap a visit for its details.
+- **The ASHA chooses the next visit date.** The rules *suggest* one (today when urgent, 2 days when high risk, 30, 14 or 7 days by month). She taps *Use this date*, picks another, or says one, and she can change it until she confirms. *Confirm & save* stays disabled until a date is chosen.
+- **The paperwork is generated:** ANC register entry, diary entry, due-list date, plus a referral slip or ANM alert when there's a risk.
+- **Responsive UI:** a live visit record docked beside the form on tablet and desktop, and a collapsible header on phones. It has labels in the visit language, live captions, and light and dark themes.
+
+> Clinical thresholds are prototype values for a demo. Review them against current MoHFW/NHM
+> and state protocols before any field use.
+
+```
+ Flutter (web / Android / iOS / macOS)                         Python (LiveKit Agents 1.9)
+┌───────────────────────────────────────────┐ audio (WebRTC) ┌────────────────────────────────────┐
+│ VoiceStatusBar · CaptionsBar (lk.transcr.)│ ◀────────────▶ │ STT nova-3 multi → LLM → TTS (hi)  │
+│                                           │                │   + Silero VAD                     │
+│ A2uiSurface "visit_panel"  (live record)  │ RPC a2ui.render│ update_intake_ui(extracted_fields, │
+│ A2uiSurface "step_<id>" / "visit_summary" │ ◀──────────────┤                  a2ui_messages)    │
+│   ANC catalog: basic + PregnancyMonth-    │ {ok, errors[]} │   → AncVisitState (Pydantic)       │
+│   Picker, SymptomChipGroup,               │ ──────────────▶│   → branching · risk · next visit  │
+│   AncRecordPanel, VisitSummaryCard        │                │   → A2UI panel + next step         │
+│ IntakeBridge ── taps / Continue / Confirm ┼─ RPC a2ui.user_action (+ a2uiRendererDataModel) ─▶│
+└───────────────────────────────────────────┘                │   merge → [UI update] into context │
+        ▲ GET /api/token                                     └────────────────────────────────────┘
+        └──── token_server.py (holds the LiveKit keys; the app never does)
+```
+
+## Quick start (Docker, one command)
+
+```bash
+docker compose up --build
+# open http://localhost:3000
+```
+
+The web image serves **`frontend/build/web`, a prebuilt `flutter build web --release` of `frontend/lib`**, so
+it starts in seconds without downloading the Flutter SDK. To build the web app from source instead (about 5–10 min),
+point the `web` service at the source Dockerfile:
+
+```yaml
+  web:
+    build: { context: ./frontend, dockerfile: Dockerfile.source }
+```
+
+The app starts **without any keys**. Pressing the round *Start visit* button shows *"LiveKit key not set"*, and
+the `agent` container logs the same and exits cleanly. To turn on voice:
+
+```bash
+cp .env.example .env      # fill in LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET
+docker compose up --build
+```
+
+| Service | What it does | Port |
+|---|---|---|
+| `web` | Flutter web build served by nginx; proxies `/api/*` to `token` | **3000** (`WEB_PORT` to change) |
+| `token` | `backend/token_server.py`: issues participant tokens and serves saved visits (`/api/ashas`, `/api/visits`) | 8000 (internal) |
+| `agent` | `backend/agent.py start`: the voice agent worker (auto-dispatched into every room) | – |
+
+Use Chrome or Edge and allow microphone access. `localhost` counts as a secure context, so the
+mic works over plain http there.
+
+> If localhost:3000 shows a different app you ran there before, that's its cached service
+> worker. Hard-reload (Cmd/Ctrl + Shift + R) or clear the site data.
+
+## Environment variables
+
+All of them live in `.env` (copy `.env.example`). The backend loads it from the repo root.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | – | LiveKit Cloud project (required for voice) |
+| `SARVAM_API_KEY` | – | **Recommended.** Native Indian voice: Sarvam Saaras STT (`codemix`, built for Hinglish) and Bulbul v3 TTS (voice `ishita`). Without it, the LiveKit Inference models below are used |
+| `SARVAM_SPEAKER` / `SARVAM_PACE` | `ishita` / `1.0` | Bulbul voice (female v3 voices include ishita, ritu, pooja, simran, kavya, shreya, priya, neha) and speed. The voice speaks the visit's language (`hi-IN`, `mr-IN` or `en-IN`) |
+| `DEFAULT_LANGUAGE` | `hi` | Fallback visit language (`hi`, `mr`, `en`) when a manually created token has no `language` attribute |
+| `VOICE_PROVIDER` | `auto` | `auto` = Sarvam when its key is set; `livekit` = always use LiveKit Inference |
+| `ENDPOINTING_MIN_DELAY` | `0.8` | Seconds of silence before her turn ends. Raise it if the agent cuts her off |
+| `STT_MODEL` / `STT_LANGUAGE` | `deepgram/nova-3` / empty | Fallback speech-to-text. Empty = recognise in the visit language (`hi`, `mr`, `en`). `multi` handles Hindi-English code-switching but not Marathi |
+| `LLM_MODEL` | `openai/gpt-4.1-mini` | Extraction and conversation (LiveKit Inference id) |
+| `TTS_MODEL` / `TTS_VOICE` | `inworld/inworld-tts-2` / `Ashley` | Fallback voice: a warm, natural female voice that speaks Hindi and Marathi too (LiveKit Inference) |
+| `VAD_ACTIVATION_THRESHOLD` / `VAD_MIN_SILENCE_DURATION` | `0.5` / `0.6` | Silero VAD (raise the silence duration for slower speakers) |
+| `TOKEN_PORT` / `WEB_PORT` | `8000` / `3000` | Ports |
+
+STT, LLM and TTS go through **LiveKit Inference**, so a LiveKit Cloud project's keys are the only
+secrets you need. Flutter build-time options (`--dart-define`): `TOKEN_ENDPOINT` (default
+`/api/token`), and `LIVEKIT_URL` / `LIVEKIT_TOKEN` to prefill *Settings → Connect manually*.
+
+| `DB_PATH` / `SEED_DEMO` / `DEFAULT_ASHA` | `saathi.db` (Docker: `/data/saathi.db`) / `true` / first ASHA | SQLite file for patients and visits. Seed 2 demo ASHAs × 6 women. ASHA used when a token has none |
+
+Data lives in the `saathi-data` Docker volume, so it survives restarts and rebuilds. `docker compose down -v` wipes it.
+
+## Local development (without Docker)
+
+Prerequisites: Python 3.12+, [uv](https://docs.astral.sh/uv/), and Flutter 3.50+.
+
+```bash
+cp .env.example .env                                   # fill in LiveKit keys
+cd backend && uv sync && uv run python agent.py dev    # terminal 1: voice agent
+cd backend && uv run python token_server.py            # terminal 2: token server
+cd frontend && flutter pub get && \
+  flutter run -d chrome --dart-define=TOKEN_ENDPOINT=http://localhost:8000/api/token   # terminal 3
+```
+
+**Manual connect** (no token server). The visit language normally travels in the token as a
+`language` participant attribute; a manual token without it uses `DEFAULT_LANGUAGE`.
+`lk token create --join --room anc-test --identity asha --valid-for 24h`. Then paste the URL
+and token into *Settings → Connect manually*.
+
+## How it works
+
+### Visit flow and branching (`backend/anc_state.py`)
+
+| Step | Fields | Shown when |
+|---|---|---|
+| माँ की जानकारी · Mother | name, age, pregnancy month (1–9 picker), ANC check-ups so far | always |
+| जाँच · Vitals | BP systolic and diastolic, Hb, weight | always |
+| खतरे के संकेत · Danger signs | 10 signs as chips. "None" is a valid answer | always. If BP ≥ 140/90, a prompt to ask about headache, blurred vision and swelling |
+| दवाइयाँ और टीके · Medicines | IFA, calcium, Td doses | calcium only from month 4. A low-Hb prompt if Hb < 11 |
+| प्रसव की तैयारी · Birth plan | delivery place, transport | only from month 7 |
+| पुष्टि · Review | `VisitSummaryCard` → Confirm & save | when nothing is missing |
+
+`None` means "not asked yet" and `[]` means "asked, none". Values are validated one field at a
+time (for example, month 11 or Hb 40 are rejected and returned to the LLM).
+
+**Risk** (`AncVisitState.risk()`, fixed rules) uses three levels:
+
+- **Urgent:** BP ≥ 160/110; BP ≥ 140/90 with headache, blurred vision or swelling; Hb < 7; or bleeding, convulsions, reduced baby movement, leaking water, or severe abdominal pain. The next visit is today, and a referral slip is generated.
+- **High:** BP ≥ 140/90; Hb < 11; fever or breathlessness; or age under 18 or over 35. The next visit is in 2 days, with an ANM alert.
+- **Normal:** the next visit is in 30 days, or 14 days from month 7, or 7 days in month 9.
+
+### Patients and saved visits (`backend/store.py`, `backend/token_server.py`)
+
+**Tables:**
+- `ashas`
+- `patients`: each row belongs to one ASHA. It stores the month recorded and the date it was recorded, so the current month is estimated as time passes.
+- `visits`: the full record as JSON, plus risk and next visit date.
+
+**Visit flow:**
+1. **Choose a patient.** The agent gets her list (in its instructions and on screen as `PatientPicker`) and calls `choose_patient(patient_id | new_patient)`. A tap sends `select_patient` with its context bound to `/selected_patient`.
+2. **Visit.** As before.
+3. **Save.** This happens once, on confirm. A new woman is added to that ASHA's list.
+
+**API:**
+- `GET /api/token?lang=&asha=` (the ASHA id travels as a token attribute)
+- `GET /api/ashas`
+- `GET /api/visits?asha=`
+- `GET /api/visits/{id}`
+
+### Ending a visit (cost safeguards)
+
+Speech-to-text is billed for every second the mic is connected, silence included, so no visit stays open by accident:
+
+| When | What happens |
+|---|---|
+| The visit is **confirmed and saved** | Saathi says it's saved and asks: **another woman's visit, or finish?** (spoken, plus two buttons) |
+| She says or taps **another visit** | The same session continues with the patient list, including anyone just added |
+| She says or taps **finish**, or there's **no answer for `AFTER_SAVE_SECONDS` (30, counted down on the Finish button)** | A short goodbye, then the agent deletes the room. The app returns to the start screen showing *"Visit saved ✓"* with Recent visits refreshed |
+| **No speech or taps** for `IDLE_MINUTES` (3) | Saathi says she's ending the visit. Ends without saving (only confirmed visits are saved) |
+| The visit lasts longer than `MAX_VISIT_MINUTES` (20) | Ends without saving |
+| The app or tab is **hidden for 60 s** | The app ends the visit. A quick switch to another app doesn't |
+| The tab is closed | The agent session closes with the room |
+| The voice provider fails (for example, credits exhausted) | The app shows a 12-second banner with the reason instead of going quiet |
+
+**Text-to-speech is the biggest cost** (in testing it was about 90% of Sarvam spend, billed per character), so Saathi speaks briefly:
+- Replies stay under about 80 characters.
+- Taps get a one-word acknowledgement ("ठीक है") plus the next question, with no read-back.
+- Risk is spoken as a 2–3 word cause plus the action (*"BP और सिरदर्द: आज ही PHC रेफ़र करें, 108 बुलाएँ"*); the full reasons stay on screen.
+- Saathi is only interrupted when she's actually speaking.
+
+### Agent (`backend/agent.py`)
+
+- **`update_intake_ui(extracted_fields, a2ui_messages="")`** merges the fields the ASHA just spoke, then renders over `perform_rpc("a2ui.render")`. It returns `missing_fields`, `next_step`, `risk`, `risk_changed` and `next_visit`, plus any `validation_errors` and `render_errors`, so the LLM can fix its messages and retry. If the LLM passes custom `a2ui_messages`, they're sent verbatim.
+- **`a2ui.user_action` RPC** handles taps on Continue or Confirm. It merges `a2uiRendererDataModel`, taking only the submitted step's fields so untouched widget defaults never count as answers. It then re-renders and adds a `[UI update]` system message to the chat context. The agent interrupts its speech and acknowledges the tap instead of asking again.
+- **Instructions:** reply in short Devanagari Hindi with English health words kept as-is, ask one thing at a time, and say the urgent action **first** when risk becomes urgent.
+
+### A2UI surfaces (`backend/a2ui.py`)
+
+| Surface | Lifetime | Root component |
+|---|---|---|
+| `visit_panel` | the whole visit; data updates only | `AncRecordPanel`: name, age, month and progress bar, risk banner, vitals tiles, danger signs, medicines, delivery place, step progress, next visit |
+| `step_<id>` | one per step. Same step: `updateDataModel` only (voice answers appear live). New step: `deleteSurface` → `createSurface` → `updateComponents` | `Card` → `Column` of basic components and ANC widgets |
+| `visit_summary` | end of the visit | `VisitSummaryCard`: risk, next visit, generated paperwork, Confirm & save |
+
+### Frontend (`/frontend`)
+
+The frontend uses Clean Architecture, feature first: `core/{di,router,theme,error}` and
+`features/intake/{domain,data,presentation}`. The rest of the stack is flutter_bloc, get_it +
+injectable, go_router with an `AppRoute` enum, and dio. One light, cream theme. The fonts are bundled
+in `frontend/assets/fonts`: Inter for UI text, Plus Jakarta Sans for headings and Noto Sans Devanagari
+for Hindi/Marathi. Each weight is its own file, and nothing is fetched at runtime.
+
+- **`data/intake_bridge.dart` (`IntakeBridge`):**
+  - Registers `a2ui.render` and passes the messages to `MessageProcessor.processMessagesWithErrors`. It always answers `{"ok", "errors"}`, and also catches thrown `A2uiError`s.
+  - Its outbound listener sends each action to `a2ui.user_action` with `a2uiRendererDataModel`.
+  - Live captions come from `TranscriptionStreamReceiver` (`lk.transcription`), and agent state from the `lk.agent.state` attribute.
+- **`presentation/catalog/anc_catalog.dart`:** one v1.0 catalog (`https://intake.dev/catalogs/anc/v1/catalog.json`) with every basic component plus `PregnancyMonthPicker`, `SymptomChipGroup`, `AncRecordPanel` and `VisitSummaryCard`.
+- **`presentation/pages/intake_page.dart`:** the responsive layout.
+  - At 900 px and wider, the form sits on the left and the record is docked on the right.
+  - Narrower than that, the record becomes a collapsible header with a risk pill.
+  - The month picker shows 9 buttons in one row on wide cards, and 3 rows of 3 (one per trimester) on phones.
+
+### Languages (`backend/i18n.py`, `frontend/lib/features/intake/presentation/l10n.dart`)
+
+| | हिंदी | मराठी | English |
+|---|---|---|---|
+| Speech-to-text (Sarvam Saaras) | `hi-IN`, codemix | `mr-IN`, codemix | `en-IN` |
+| Voice (Sarvam Bulbul v3, ishita) | `hi-IN` | `mr-IN` | `en-IN` |
+| Agent replies | everyday Hindi | everyday Marathi | simple Indian English |
+| Form labels | हिंदी · English | मराठी · English | English |
+
+1. The start screen sends the language chosen in Settings (`?lang=`) to the token server.
+2. The token server puts `language` into the participant's attributes.
+3. The agent reads it when the visit starts and picks the STT/TTS language, its instructions and the form vocabulary.
+
+Every word the form shows (step titles, field labels, danger signs, risk reasons, generated records)
+lives in one Python table, so the three languages can't drift apart. Without a Sarvam key, the
+LiveKit Inference fallback handles Hindi and English well, but Marathi recognition is weak.
+
+## Sample visit script (Hindi / Hinglish)
+
+| # | ASHA says / does | Expected result |
+|---|---|---|
+| 0 | *(Settings → Saathi profile → Sunanda Patil)* | Her list of 6 women (Rampur / Khedgaon) |
+| 1 | *(round Start visit button)* | The **patient list** appears and Saathi asks which woman the visit is for |
+| 2 | "सुनीता देवी" *(or tap her)* | Her record loads (24 yrs, month 8, 3 ANC check-ups). The **Mother** step is skipped, so **Vitals** is next |
+| 3 | "BP 150 by 100, Hb nau point paanch, wazan 54 kilo." | The BP and Hb tiles turn red and the risk is **High** (high BP, anaemia). The **Danger signs** card shows the "BP is high, ask about headache…" prompt |
+| 4 | "हाँ, सिरदर्द रहता है।" | The *Severe headache* chip lights up and the risk becomes **Urgent: possible pre-eclampsia**. Saathi says "आज ही PHC रेफ़र करें, 108 बुलाएँ" first |
+| 5 | *(tick IFA and calcium, tap Td **2**, tap Continue)* | `a2ui.user_action` → the agent acknowledges the tap and doesn't re-ask |
+| 6 | "डिलीवरी PHC रामपुर में, गाड़ी का इंतज़ाम है।" | **Birth plan** step (month ≥ 7) done → **Visit summary** |
+| 7 | *(Visit summary)* | Saathi **suggests** "today" (urgent) for the next visit and asks her to choose. *Confirm & save* is disabled |
+| 8 | *(tap* **Use this date** *or* **Pick a date***), or say "परसों"* | The date is set and can still be changed |
+| 9 | "हाँ, सही है" *or tap* **पुष्टि करें और सेव करें** | *Saved to her record*. The visit appears under **Recent visits**, and tapping it opens the details |
+
+Try **Add new patient** too: the Mother step asks everything, and on confirm she joins that ASHA's list.
+
+Also try month 3: the calcium and birth-plan steps are skipped and the progress list marks them *लागू नहीं* (not applicable).
+
+**Marathi** (pick मराठी in Settings): *"सुनीता देवी, 24 वर्षे, आठवा महिना, तीन तपासण्या झाल्या."* → *"BP 150 बाय 100, Hb साडे नऊ, वजन 54 किलो."* → *"हो, डोकेदुखी आहे."* → urgent: *"आजच PHC/FRU ला रेफर करा, 108 बोलवा"*.
+
+**English**: *"Sunita Devi, 24, eighth month, three check-ups done."* → *"BP 150 by 100, Hb 9.5, weight 54 kilos."* → *"Yes, she has a headache."* → urgent: *"Refer to PHC/FRU today, call 108"*.
+
+## Tests
+
+```bash
+cd backend  && uv run python anc_state.py && uv run python a2ui.py   # branching, risk, merge, builder self-checks
+cd backend  && uv run python store.py && uv run python test_visit_flow.py  # database, choose patient → confirm → saved once
+cd backend  && uv run python export_fixture.py                       # refresh the contract fixture
+cd frontend && flutter test
+```
+
+`frontend/test/a2ui_contract_test.dart` runs a full visit in each language (every message batch
+the Python backend produces) through the real `MessageProcessor` with the ANC catalog. It checks that there are no A2UI
+errors, renders each surface at desktop and phone widths, checks the summary's urgent risk and
+generated referral slip. It also checks three interactions:
+- tapping a month and *Continue* emits `submit_step` with the data model
+- tapping a patient emits `select_patient` with her id
+- *Confirm* stays disabled until the ASHA picks the next visit date

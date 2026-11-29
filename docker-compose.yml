@@ -1,0 +1,38 @@
+# docker compose up --build   ->   http://localhost:3000
+# Works without any keys (shows "key not set"). For voice, copy .env.example to .env.
+services:
+  web:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-3000}:3000"   # WEB_PORT=3100 docker compose up  if 3000 is busy
+    depends_on:
+      - token
+
+  token:
+    build: ./backend
+    command: ["python", "token_server.py"]
+    environment:
+      DB_PATH: /data/saathi.db
+    volumes:
+      - saathi-data:/data  # patients + visits (SQLite), shared with the agent
+    env_file:
+      - path: ./.env
+        required: false
+    restart: unless-stopped
+
+  agent:
+    build: ./backend
+    command: ["python", "agent.py", "start"]
+    environment:
+      DB_PATH: /data/saathi.db
+    volumes:
+      - saathi-data:/data
+    env_file:
+      - path: ./.env
+        required: false
+    # Comes back after network drops (the worker exits once LiveKit is unreachable for minutes).
+    # Without LiveKit keys it logs "key not set" and idles.
+    restart: unless-stopped
+
+volumes:
+  saathi-data:
