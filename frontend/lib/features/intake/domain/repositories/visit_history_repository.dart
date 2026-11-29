@@ -1,4 +1,5 @@
 import '../../../../core/error/result.dart';
+import '../entities/intake_session.dart';
 import '../entities/visit_history.dart';
 
 /// Saved visits and Saathi profiles (server API).
@@ -11,8 +12,10 @@ abstract interface class VisitHistoryRepository {
   Future<Result<bool>> voiceReady();
 }
 
-/// Which Saathi profile this device uses (remembered locally).
+/// Which Saathi profile and visit language this device uses (remembered locally).
 abstract interface class ProfileRepository {
   String? get ashaId;
   Future<void> setAshaId(String id);
+  AppLanguage? get language;
+  Future<void> setLanguage(AppLanguage language);
 }

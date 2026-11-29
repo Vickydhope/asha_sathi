@@ -41,16 +41,25 @@ extension GetItInjectableX on _i174.GetIt {
       preResolve: true,
     );
     gh.lazySingleton<_i361.Dio>(() => appModule.dio());
-    gh.lazySingleton<
-      _i870.IntakeSessionRepository<
-        _i362.SurfaceModel<_i235.ComponentImplementation>
-      >
-    >(() => appModule.intakeSession());
     gh.lazySingleton<_i276.ConnectionRepository>(
       () => appModule.connectionRepository(gh<_i361.Dio>()),
     );
     gh.lazySingleton<_i0.VisitHistoryRepository>(
       () => appModule.visitHistoryRepository(gh<_i361.Dio>()),
+    );
+    gh.lazySingleton<_i0.ProfileRepository>(
+      () => appModule.profileRepository(gh<_i460.SharedPreferences>()),
+    );
+    gh.lazySingleton<
+      _i870.IntakeSessionRepository<
+        _i362.SurfaceModel<_i235.ComponentImplementation>
+      >
+    >(() => appModule.intakeSession(gh<_i0.ProfileRepository>()));
+    gh.factory<_i627.HomeBloc>(
+      () => _i627.HomeBloc(
+        gh<_i0.VisitHistoryRepository>(),
+        gh<_i0.ProfileRepository>(),
+      ),
     );
     gh.factory<_i457.IntakeBloc>(
       () => _i457.IntakeBloc(
@@ -60,14 +69,6 @@ extension GetItInjectableX on _i174.GetIt {
           >
         >(),
         gh<_i276.ConnectionRepository>(),
-      ),
-    );
-    gh.lazySingleton<_i0.ProfileRepository>(
-      () => appModule.profileRepository(gh<_i460.SharedPreferences>()),
-    );
-    gh.factory<_i627.HomeBloc>(
-      () => _i627.HomeBloc(
-        gh<_i0.VisitHistoryRepository>(),
         gh<_i0.ProfileRepository>(),
       ),
     );

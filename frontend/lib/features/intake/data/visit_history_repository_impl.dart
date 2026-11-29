@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/error/result.dart';
+import '../domain/entities/intake_session.dart';
 import '../domain/entities/visit_history.dart';
 import '../domain/repositories/visit_history_repository.dart';
 
@@ -130,4 +131,14 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
   @override
   Future<void> setAshaId(String id) => _prefs.setString(_key, id);
+
+  static const _languageKey = 'language';
+
+  @override
+  AppLanguage? get language =>
+      AppLanguage.values.asNameMap()[_prefs.getString(_languageKey)];
+
+  @override
+  Future<void> setLanguage(AppLanguage language) =>
+      _prefs.setString(_languageKey, language.name);
 }

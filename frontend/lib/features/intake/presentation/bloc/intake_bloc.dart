@@ -8,6 +8,7 @@ import 'package:injectable/injectable.dart';
 import '../../domain/entities/intake_session.dart';
 import '../../domain/repositories/connection_repository.dart';
 import '../../domain/repositories/intake_session_repository.dart';
+import '../../domain/repositories/visit_history_repository.dart';
 
 typedef Surface = SurfaceModel<ComponentImplementation>;
 
@@ -59,6 +60,7 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
   IntakeBloc(
     IntakeSessionRepository<SurfaceModel<ComponentImplementation>> session,
     this._connection,
+    this._profile,
   ) : _session = session,
       super(session.session) {
     _sub = _session.sessions.listen((s) => add(_SessionChanged(s)));
@@ -66,7 +68,10 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
     on<IntakeStartRequested>(_onStart);
     on<IntakeConnectRequested>((e, emit) => _connect(e.config, emit));
     on<IntakeMicToggled>(_onMic);
-    on<IntakeLanguageChanged>((e, _) => _session.setLanguage(e.language));
+    on<IntakeLanguageChanged>((e, _) {
+      _session.setLanguage(e.language);
+      _profile.setLanguage(e.language); // survives a reload
+    });
     on<IntakeDisconnectRequested>(
       (e, _) => _session.disconnect(notice: e.notice),
     );
@@ -74,6 +79,7 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
 
   final IntakeSessionRepository<Surface> _session;
   final ConnectionRepository _connection;
+  final ProfileRepository _profile;
   late final StreamSubscription<IntakeSession<Surface>> _sub;
 
   Future<void> _onStart(

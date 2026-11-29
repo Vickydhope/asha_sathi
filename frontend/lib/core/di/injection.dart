@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/intake/data/connection_repository_impl.dart';
 import '../../features/intake/data/intake_bridge.dart';
 import '../../features/intake/data/visit_history_repository_impl.dart';
+import '../../features/intake/domain/entities/intake_session.dart';
 import '../../features/intake/domain/repositories/connection_repository.dart';
 import '../../features/intake/domain/repositories/intake_session_repository.dart';
 import '../../features/intake/domain/repositories/visit_history_repository.dart';
@@ -51,5 +52,8 @@ abstract class AppModule {
 
   @lazySingleton
   IntakeSessionRepository<SurfaceModel<ComponentImplementation>>
-  intakeSession() => IntakeBridge(catalogs: [ancCatalog()]);
+  intakeSession(ProfileRepository profile) => IntakeBridge(
+    catalogs: [ancCatalog()],
+    language: profile.language ?? AppLanguage.hi,
+  );
 }

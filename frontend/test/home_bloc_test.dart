@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intake_app/core/error/result.dart';
+import 'package:intake_app/features/intake/domain/entities/intake_session.dart';
 import 'package:intake_app/features/intake/domain/entities/visit_history.dart';
 import 'package:intake_app/features/intake/domain/repositories/visit_history_repository.dart';
 import 'package:intake_app/features/intake/presentation/bloc/home_bloc.dart';
@@ -28,6 +29,10 @@ class _Profile implements ProfileRepository {
   String? ashaId;
   @override
   Future<void> setAshaId(String id) async => ashaId = id;
+  @override
+  AppLanguage? language;
+  @override
+  Future<void> setLanguage(AppLanguage l) async => language = l;
 }
 
 Future<HomeState> _loaded(HomeBloc bloc) async {

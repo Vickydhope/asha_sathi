@@ -19,8 +19,11 @@ typedef IntakeSurface = SurfaceModel<ComponentImplementation>;
 /// * `a2ui.user_action` (app -> agent): every surface action, with the current
 ///   `a2uiRendererDataModel`, so voice and taps stay in sync.
 class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
-  IntakeBridge({required List<CatalogImplementation> catalogs})
-    : _catalogs = catalogs; // ignore: prefer_initializing_formals
+  IntakeBridge({
+    required List<CatalogImplementation> catalogs,
+    AppLanguage language = AppLanguage.hi,
+  }) : _catalogs = catalogs, // ignore: prefer_initializing_formals
+       _session = IntakeSession(language: language);
 
   static const renderMethod = 'a2ui.render';
   static const userActionMethod = 'a2ui.user_action';
@@ -28,7 +31,7 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
 
   final List<CatalogImplementation> _catalogs;
   final _sessions = StreamController<IntakeSession<IntakeSurface>>.broadcast();
-  IntakeSession<IntakeSurface> _session = const IntakeSession();
+  IntakeSession<IntakeSurface> _session;
 
   Room? _room;
   EventsListener<RoomEvent>? _events;
