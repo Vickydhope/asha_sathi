@@ -167,7 +167,13 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
       'speaking' => AgentActivity.speaking,
       _ => AgentActivity.waiting,
     };
-    _emit(_session.copyWith(agent: activity));
+    _emit(
+      _session.copyWith(
+        agent: activity,
+        voiceLabel: p.attributes['saathi.voice'],
+        voiceFallback: p.attributes['saathi.voice_fallback'] == '1',
+      ),
+    );
     _syncMicQuietly();
   }
 

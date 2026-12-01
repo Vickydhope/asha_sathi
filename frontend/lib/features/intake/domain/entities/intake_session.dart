@@ -72,6 +72,8 @@ class IntakeSession<S> {
     this.notice,
     this.userCaption = '',
     this.error,
+    this.voiceLabel = '',
+    this.voiceFallback = false,
   });
 
   final ConnectionStatus status;
@@ -89,6 +91,11 @@ class IntakeSession<S> {
   final String? notice;
   final String? error;
 
+  /// Which voice the agent uses for this visit (e.g. "Sarvam · ishita"), and
+  /// whether Sarvam dropped out mid-visit so LiveKit took over.
+  final String voiceLabel;
+  final bool voiceFallback;
+
   IntakeSession<S> copyWith({
     ConnectionStatus? status,
     AppLanguage? language,
@@ -99,6 +106,8 @@ class IntakeSession<S> {
     String? agentCaption,
     String? userCaption,
     String? Function()? error,
+    String? voiceLabel,
+    bool? voiceFallback,
   }) => IntakeSession(
     status: status ?? this.status,
     language: language ?? this.language,
@@ -109,5 +118,7 @@ class IntakeSession<S> {
     agentCaption: agentCaption ?? this.agentCaption,
     userCaption: userCaption ?? this.userCaption,
     error: error != null ? error() : this.error,
+    voiceLabel: voiceLabel ?? this.voiceLabel,
+    voiceFallback: voiceFallback ?? this.voiceFallback,
   );
 }

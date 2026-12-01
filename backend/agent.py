@@ -462,6 +462,13 @@ def build_voice(lang: str = "hi", prefs: dict[str, str] | None = None) -> tuple[
     )
 
 
+def voice_label(prefs: dict[str, str]) -> str:
+    """Which voice this visit uses, as the app shows it (e.g. "Sarvam · ishita")."""
+    if use_sarvam(prefs.get("voice", "")):
+        return f"Sarvam · {prefs.get('speaker') or os.getenv('SARVAM_SPEAKER', 'ishita')}"
+    return f"LiveKit · {os.getenv('TTS_VOICE') or 'Ashley'}"
+
+
 def build_session(lang: str = "hi", prefs: dict[str, str] | None = None) -> AgentSession:
     stt, tts = build_voice(lang, prefs)
     return AgentSession(
@@ -546,6 +553,29 @@ async def entrypoint(ctx: JobContext) -> None:
     ctl = VisitController(ctx.room, participant.identity, lang, asha["id"], db)
     session = build_session(lang, prefs)
     agent = VisitAgent(ctl)
+
+    # Tell the app which voice is live, and when Sarvam drops out mid-visit (fallback to LiveKit).
+    sarvam_down: set[str] = set()
+
+    def publish_voice() -> None:
+        label = voice_label(prefs)
+        if sarvam_down:
+            label = f"LiveKit · {os.getenv('TTS_VOICE') or 'Ashley'} (Sarvam unavailable)"
+        asyncio.ensure_future(ctx.room.local_participant.set_attributes(
+            {"saathi.voice": label, "saathi.voice_fallback": "1" if sarvam_down else ""}))
+
+    def on_availability(part: str) -> Callable[[Any], None]:
+        def handler(ev: Any) -> None:
+            if isinstance(getattr(ev, part, None), (sarvam.STT, sarvam.TTS)):
+                (sarvam_down.discard if ev.available else sarvam_down.add)(part)
+                log.warning("Sarvam %s %s", part, "back" if ev.available else "unavailable, using LiveKit")
+                publish_voice()
+        return handler
+
+    for part, adapter in (("stt", session.stt), ("tts", session.tts)):
+        if isinstance(adapter, (stt.FallbackAdapter, tts.FallbackAdapter)):
+            adapter.on(f"{part}_availability_changed", on_availability(part))
+    publish_voice()
 
     async def on_user_action(data: rtc.RpcInvocationData) -> str:
         """Taps/edits from Flutter: merge the renderer data model, re-render, tell the LLM."""

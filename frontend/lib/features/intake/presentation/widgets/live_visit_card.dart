@@ -67,6 +67,15 @@ class LiveVisitCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (s.voiceLabel.isNotEmpty) ...[
+                  Flexible(
+                    child: _VoiceChip(
+                      label: s.voiceLabel,
+                      fallback: s.voiceFallback,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 const _Elapsed(),
               ],
             ),
@@ -302,6 +311,53 @@ class _EmptyState extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Which voice this visit runs on; amber when Sarvam dropped out and LiveKit took over.
+class _VoiceChip extends StatelessWidget {
+  const _VoiceChip({required this.label, required this.fallback});
+  final String label;
+  final bool fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final (bg, fg) = fallback
+        ? (scheme.tertiaryContainer, scheme.onTertiaryContainer)
+        : (p.roseSoft, p.rose);
+    return Tooltip(
+      message: fallback
+          ? 'Sarvam is unavailable; the visit continues on LiveKit'
+          : 'Voice used for this visit',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              fallback ? Icons.warning_amber_rounded : Icons.graphic_eq_rounded,
+              size: 14,
+              color: fg,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: fg, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

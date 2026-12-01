@@ -49,6 +49,9 @@ void main() {
                   language: AppLanguage.en,
                   surfaces: processor.model.allSurfaces.toList(),
                   agentCaption: 'Which woman is this visit for?',
+                  // The longest label: Sarvam dropped out and LiveKit took over.
+                  voiceLabel: 'LiveKit · Ashley (Sarvam unavailable)',
+                  voiceFallback: true,
                 ),
                 onToggleMic: () {},
                 onEnd: () => ended = true,
@@ -61,6 +64,10 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('LIVE VISIT CAPTURE'), findsOneWidget);
       expect(find.text('00:01'), findsOneWidget);
+      expect(
+        find.text('LiveKit · Ashley (Sarvam unavailable)'),
+        findsOneWidget,
+      );
       expect(find.byType(A2uiSurface), findsNWidgets(2));
       await tester.ensureVisible(find.text('End visit'));
       await tester.tap(find.text('End visit'));
