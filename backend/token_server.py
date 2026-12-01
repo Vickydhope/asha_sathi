@@ -1,12 +1,14 @@
 """Small API server: LiveKit tokens (so the web app never holds keys) and saved visits.
 
-GET /api/token?lang=hi|mr|en&asha=<id>[&voice=sarvam|livekit&speaker=..&pace=..&stt=multi]
+GET /api/token?lang=hi|mr|en&asha=<id>[&patient=<id>][&voice=sarvam|livekit&speaker=..&pace=..&stt=multi]
     -> {"url", "token"} for a fresh visit room. The token carries the visit language, the ASHA id and the
     optional voice choices (see voice_prefs; unset = .env) as participant attributes; the agent
     auto-dispatches into every room.
     Without LiveKit keys: 503 "key not set".
 GET /api/ashas                         -> [{id, name, village}]
 GET /api/visits?asha=<id>&limit=20     -> recent visit summaries for that ASHA
+GET /api/upcoming?asha=<id>&limit=50   -> her due list: each woman's latest visit, by next-visit date
+GET /api/patients/<id>                 -> one woman and all her visits (full records), newest first
 GET /api/visits/<id>                   -> one saved visit with its full record
 """
 
@@ -74,12 +76,19 @@ async def token(request: web.Request) -> web.Response:
     asha_id = request.query.get("asha", "")
     if asha_id and not store.get_asha(request.app[DB], asha_id):
         return _json({"error": f"unknown ASHA {asha_id!r}; choose your profile in Settings"}, 400)
+    # Started from a woman's card: she must be on this ASHA's own list.
+    patient_id = request.query.get("patient", "")
+    if patient_id:
+        p = store.get_patient(request.app[DB], patient_id)
+        if not p or p["asha_id"] != asha_id:
+            return _json({"error": f"unknown patient {patient_id!r} for this ASHA"}, 400)
     suffix = secrets.token_hex(3)
     jwt = (api.AccessToken(os.environ["LIVEKIT_API_KEY"], os.environ["LIVEKIT_API_SECRET"])
            .with_identity(f"asha-{suffix}")
            .with_name("ASHA")
            # The agent picks STT/TTS/labels from "language" and the patient list from "asha_id".
-           .with_attributes({"language": lang, "asha_id": asha_id, **prefs})
+           .with_attributes({"language": lang, "asha_id": asha_id, **prefs,
+                             **({"patient_id": patient_id} if patient_id else {})})
            .with_grants(api.VideoGrants(room_join=True, room=f"visit-{suffix}"))
            .to_jwt())
     return _json({"url": os.environ["LIVEKIT_URL"], "token": jwt})
@@ -89,17 +98,37 @@ async def ashas(request: web.Request) -> web.Response:
     return _json(store.list_ashas(request.app[DB]))
 
 
-async def visits(request: web.Request) -> web.Response:
+def _list_args(request: web.Request, default: int) -> tuple[str, int] | web.Response:
+    """(asha_id, limit) for the visit lists, or a 400."""
     asha_id = request.query.get("asha", "")
     if not asha_id:
         return _json({"error": "asha is required"}, 400)
-    limit = max(1, min(100, int(request.query.get("limit", "20") or 20)))
-    return _json(store.recent_visits(request.app[DB], asha_id, limit))
+    try:
+        limit = int(request.query.get("limit", "") or default)
+    except ValueError:
+        return _json({"error": "limit must be a number"}, 400)
+    return asha_id, max(1, min(100, limit))
+
+
+async def visits(request: web.Request) -> web.Response:
+    args = _list_args(request, 20)
+    return args if isinstance(args, web.Response) else _json(store.recent_visits(request.app[DB], *args))
+
+
+async def upcoming(request: web.Request) -> web.Response:
+    """Her due list: each woman's next visit, soonest and overdue first."""
+    args = _list_args(request, 50)
+    return args if isinstance(args, web.Response) else _json(store.upcoming_visits(request.app[DB], *args))
 
 
 async def visit(request: web.Request) -> web.Response:
     v = store.get_visit(request.app[DB], request.match_info["id"])
     return _json(v) if v else _json({"error": "visit not found"}, 404)
+
+
+async def patient(request: web.Request) -> web.Response:
+    h = store.patient_history(request.app[DB], request.match_info["id"])
+    return _json(h) if h else _json({"error": "patient not found"}, 404)
 
 
 async def health(_: web.Request) -> web.Response:
@@ -112,6 +141,8 @@ def app(db=None) -> web.Application:
     a.router.add_get("/api/token", token)
     a.router.add_get("/api/ashas", ashas)
     a.router.add_get("/api/visits", visits)
+    a.router.add_get("/api/upcoming", upcoming)
+    a.router.add_get("/api/patients/{id}", patient)
     a.router.add_get("/api/visits/{id}", visit)
     a.router.add_get("/api/health", health)
     return a

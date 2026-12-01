@@ -112,10 +112,11 @@ async def main() -> None:
         ctl.start_next_visit()
         assert ctl.state.woman_name is None and ctl.state.lang == "hi"
 
-        # Next visit for her shows the last visit.
+        # Next visit for her shows the last visit: the "fresh" one (BP 120/80), saved after the 150/100
+        # visit in the same second; ties on created_at go to the later insert.
         again = VisitController(_Room(), "client", "hi", "asha-sunanda", db)
         again.choose(sunita["id"], False)
-        assert again.last_visit_text.startswith("पिछली विज़िट") and "BP 150/100" in again.last_visit_text
+        assert again.last_visit_text.startswith("पिछली विज़िट") and "BP 120/80" in again.last_visit_text
 
         # New woman: asked from scratch, added to the ASHA's list on confirm.
         new = VisitController(_Room(), "client", "en", "asha-sunanda", db)

@@ -32,6 +32,7 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
     AppLanguage language, {
     String? ashaId,
     VoiceSettings voice = const VoiceSettings(),
+    String? patientId,
   }) async {
     try {
       // The token carries the language and the ASHA id (her patient list) for the agent.
@@ -40,6 +41,8 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
           ...endpoint.queryParameters,
           'lang': language.name,
           'asha': ?ashaId,
+          // Started from a woman's card: the agent opens on her form.
+          'patient': ?patientId,
           // Only what Settings changed; the server's .env covers the rest.
           ...switch (voice.provider) {
             VoiceProvider.auto => const <String, String>{},

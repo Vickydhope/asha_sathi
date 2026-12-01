@@ -17,7 +17,24 @@ class _History implements VisitHistoryRepository {
       const Result.success([]);
 
   @override
+  Future<Result<List<VisitSummary>>> upcomingVisits(String ashaId) async =>
+      Result.success([
+        VisitSummary(
+          id: 'v1',
+          patientName: 'Sunita Devi',
+          village: 'Rampur',
+          date: DateTime(2026, 11, 28),
+          riskLevel: 'urgent',
+          nextVisit: DateTime(2026, 12, 1),
+        ),
+      ]);
+
+  @override
   Future<Result<VisitDetail>> visit(String id) => throw UnimplementedError();
+
+  @override
+  Future<Result<PatientHistory>> patientHistory(String patientId) =>
+      throw UnimplementedError();
 
   @override
   Future<Result<bool>> voiceReady() async => const Result.success(true);
@@ -56,7 +73,9 @@ void main() {
 
   test('an existing choice is kept', () async {
     final bloc = HomeBloc(_History(), _Profile('asha-sunanda'));
-    expect((await _loaded(bloc)).profile?.id, 'asha-sunanda');
+    final s = await _loaded(bloc);
+    expect(s.profile?.id, 'asha-sunanda');
+    expect(s.upcoming.single.patientName, 'Sunita Devi'); // due list loaded too
     await bloc.close();
   });
 

@@ -31,7 +31,31 @@ class VisitSummaryModel {
     riskLevel: (json['risk_level'] as String?) ?? 'normal',
     nextVisit: DateTime.parse(json['next_visit'] as String),
     month: (json['month'] as num?)?.toInt(),
+    patientId: (json['patient_id'] as String?) ?? '',
   );
+}
+
+class PatientHistoryModel {
+  const PatientHistoryModel(this.json);
+  final Map<String, dynamic> json;
+
+  PatientHistory toEntity() {
+    final p = json['patient'] as Map<String, dynamic>;
+    return PatientHistory(
+      patient: PatientInfo(
+        id: p['id'] as String,
+        name: p['name'] as String,
+        village: (p['village'] as String?) ?? '',
+        age: (p['age'] as num?)?.toInt(),
+        currentMonth: (p['current_month'] as num?)?.toInt(),
+        ancCheckups: (p['anc_checkups'] as num?)?.toInt() ?? 0,
+      ),
+      visits: [
+        for (final v in json['visits'] as List)
+          VisitDetailModel(v as Map<String, dynamic>).toEntity(),
+      ],
+    );
+  }
 }
 
 class VisitDetailModel {
@@ -103,11 +127,25 @@ class VisitHistoryRepositoryImpl implements VisitHistoryRepository {
   @override
   Future<Result<List<VisitSummary>>> recentVisits(String ashaId) => _get(
     'visits?asha=${Uri.encodeQueryComponent(ashaId)}&limit=20',
-    (d) => [
-      for (final j in d as List)
-        VisitSummaryModel(j as Map<String, dynamic>).toEntity(),
-    ],
+    _summaries,
   );
+
+  @override
+  Future<Result<List<VisitSummary>>> upcomingVisits(String ashaId) => _get(
+    'upcoming?asha=${Uri.encodeQueryComponent(ashaId)}&limit=50',
+    _summaries,
+  );
+
+  @override
+  Future<Result<PatientHistory>> patientHistory(String patientId) => _get(
+    'patients/${Uri.encodeComponent(patientId)}',
+    (d) => PatientHistoryModel(d as Map<String, dynamic>).toEntity(),
+  );
+
+  static List<VisitSummary> _summaries(dynamic d) => [
+    for (final j in d as List)
+      VisitSummaryModel(j as Map<String, dynamic>).toEntity(),
+  ];
 
   @override
   Future<Result<bool>> voiceReady() =>

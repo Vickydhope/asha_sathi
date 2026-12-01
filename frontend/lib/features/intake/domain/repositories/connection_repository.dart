@@ -7,5 +7,6 @@ abstract interface class ConnectionRepository {
     AppLanguage language, {
     String? ashaId,
     VoiceSettings voice = const VoiceSettings(),
+    String? patientId,
   });
 }

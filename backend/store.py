@@ -103,7 +103,7 @@ def list_patients(db: sqlite3.Connection, asha_id: str) -> list[dict[str, Any]]:
     rows = db.execute(
         """SELECT p.*, v.created_at AS last_visit_at, v.risk_level AS last_risk
            FROM patients p LEFT JOIN visits v ON v.id = (
-             SELECT id FROM visits WHERE patient_id = p.id ORDER BY created_at DESC LIMIT 1)
+             SELECT id FROM visits WHERE patient_id = p.id ORDER BY created_at DESC, rowid DESC LIMIT 1)
            WHERE p.asha_id = ? ORDER BY p.name""", (asha_id,))
     out = []
     for r in rows:
@@ -123,7 +123,7 @@ def get_patient(db: sqlite3.Connection, patient_id: str) -> dict[str, Any] | Non
 
 
 def last_visit(db: sqlite3.Connection, patient_id: str) -> dict[str, Any] | None:
-    r = db.execute("SELECT * FROM visits WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1",
+    r = db.execute("SELECT * FROM visits WHERE patient_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
                    (patient_id,)).fetchone()
     return _visit(r) if r else None
 
@@ -135,6 +135,32 @@ def recent_visits(db: sqlite3.Connection, asha_id: str, limit: int = 20) -> list
            FROM visits v JOIN patients p ON p.id = v.patient_id
            WHERE v.asha_id = ? ORDER BY v.created_at DESC LIMIT ?""", (asha_id, limit))
     return [dict(r) for r in rows]
+
+
+def upcoming_visits(db: sqlite3.Connection, asha_id: str, limit: int = 50) -> list[dict[str, Any]]:
+    """Her due list: each woman's latest visit and the next-visit date it set, soonest (and overdue)
+    first, urgent before high before normal on the same day. Same shape as recent_visits."""
+    rows = db.execute(
+        """SELECT v.id, v.patient_id, p.name AS patient_name, p.village, v.created_at, v.risk_level,
+                  v.next_visit, v.lang, json_extract(v.record_json, '$.state.pregnancy_month') AS month
+           FROM visits v JOIN patients p ON p.id = v.patient_id
+           WHERE v.asha_id = ? AND v.id = (
+             SELECT id FROM visits WHERE patient_id = v.patient_id ORDER BY created_at DESC, rowid DESC LIMIT 1)
+           ORDER BY v.next_visit,
+                    CASE v.risk_level WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END
+           LIMIT ?""", (asha_id, limit))
+    return [dict(r) for r in rows]
+
+
+def patient_history(db: sqlite3.Connection, patient_id: str) -> dict[str, Any] | None:
+    """One woman and all her visits (full records), newest first."""
+    patient = get_patient(db, patient_id)
+    if not patient:
+        return None
+    rows = db.execute(
+        "SELECT v.*, p.name AS patient_name, p.village FROM visits v JOIN patients p ON p.id = v.patient_id "
+        "WHERE v.patient_id = ? ORDER BY v.created_at DESC, v.rowid DESC", (patient_id,))
+    return {"patient": patient, "visits": [_visit(r) for r in rows]}
 
 
 def get_visit(db: sqlite3.Connection, visit_id: str) -> dict[str, Any] | None:
@@ -208,6 +234,20 @@ if __name__ == "__main__":
         assert get_visit(db, vid)["record"]["risk"]["level"] == "high"
         assert last_visit(db, pid)["id"] == vid
         assert next(x for x in list_patients(db, "asha-sunanda") if x["id"] == pid)["last_risk"] == "high"
+        # Upcoming: one row per woman (her latest visit), soonest first, urgent first on the same day.
+        pid2 = add_patient(db, "asha-sunanda", "Bina Test", 30, "Rampur", 8)
+        save_visit(db, "asha-sunanda", pid2, "hi", {"pregnancy_month": 8}, {"level": "normal"},
+                   date(2026, 12, 5), [])
+        vid3 = save_visit(db, "asha-sunanda", pid2, "hi", {"pregnancy_month": 8}, {"level": "urgent"},
+                          date(2026, 12, 1), [])  # a later visit for the same woman replaces the first
+        up = upcoming_visits(db, "asha-sunanda")
+        assert [u["id"] for u in up] == [vid3, vid], up  # same day: urgent (Bina) before high (Asha)
+        assert upcoming_visits(db, "asha-meena") == []
+        # Her history: all her visits, newest first, with the full record.
+        hist = patient_history(db, pid2)
+        assert hist["patient"]["name"] == "Bina Test" and [v["id"] for v in hist["visits"]][0] == vid3
+        assert len(hist["visits"]) == 2 and hist["visits"][0]["record"]["risk"]["level"] == "urgent"
+        assert patient_history(db, "p-missing") is None
         # Re-opening does not re-seed.
         db.close()
         assert len(list_ashas(connect(os.path.join(d, "t.db")))) == 2

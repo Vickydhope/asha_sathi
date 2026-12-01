@@ -18,11 +18,14 @@ sealed class IntakeEvent {
 
 /// Fetch a token from the token server, then connect.
 final class IntakeStartRequested extends IntakeEvent {
-  const IntakeStartRequested(this.language, {this.ashaId});
+  const IntakeStartRequested(this.language, {this.ashaId, this.patientId});
   final AppLanguage language;
 
   /// Which Saathi profile: the agent loads her patient list.
   final String? ashaId;
+
+  /// Started from a woman's card: skip "who is this for?".
+  final String? patientId;
 }
 
 /// Connect with a URL + token typed on the connect screen.
@@ -113,6 +116,7 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
       e.language,
       ashaId: e.ashaId,
       voice: _profile.voice,
+      patientId: e.patientId,
     );
     await config.fold(
       (f) async => emit(

@@ -6,7 +6,13 @@ import '../entities/visit_history.dart';
 abstract interface class VisitHistoryRepository {
   Future<Result<List<AshaProfile>>> ashas();
   Future<Result<List<VisitSummary>>> recentVisits(String ashaId);
+
+  /// Her due list: each woman's latest visit, soonest (and overdue) next visit first.
+  Future<Result<List<VisitSummary>>> upcomingVisits(String ashaId);
   Future<Result<VisitDetail>> visit(String id);
+
+  /// One woman and all her visits, newest first.
+  Future<Result<PatientHistory>> patientHistory(String patientId);
 
   /// Whether the server has voice (LiveKit) configured.
   Future<Result<bool>> voiceReady();

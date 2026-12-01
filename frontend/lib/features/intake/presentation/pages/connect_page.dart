@@ -11,6 +11,7 @@ import '../bloc/intake_bloc.dart';
 import '../catalog/anc_catalog.dart';
 import '../l10n.dart';
 import '../widgets/live_visit_card.dart';
+import 'patient_page.dart';
 import 'visit_detail_page.dart';
 
 /// Start screen: one big breathing mic in the middle. Language, Saathi profile and
@@ -156,6 +157,13 @@ class ConnectPage extends StatelessWidget {
                               ),
                               const SizedBox(height: 26),
                               _ValuePills(language: language),
+                              const SizedBox(height: 32),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 768,
+                                ),
+                                child: _TrySaying(language: language),
+                              ),
                               const SizedBox(height: 48),
                               ConstrainedBox(
                                 constraints: const BoxConstraints(
@@ -1291,7 +1299,8 @@ class _VoiceOptions extends StatelessWidget {
 // Recent visits (this Saathi's saved visits)
 // ---------------------------------------------------------------------------
 
-class _RecentVisits extends StatelessWidget {
+/// Her visits in two tabs: Upcoming (her due list) and Recent, with an "Urgent only" filter.
+class _RecentVisits extends StatefulWidget {
   const _RecentVisits({
     required this.language,
     required this.wide,
@@ -1302,82 +1311,412 @@ class _RecentVisits extends StatelessWidget {
   final VoidCallback onSettings;
 
   @override
+  State<_RecentVisits> createState() => _RecentVisitsState();
+}
+
+enum _Filter { none, today, overdue, urgent }
+
+class _RecentVisitsState extends State<_RecentVisits> {
+  int _tab = 0; // 0 = upcoming, 1 = recent
+  _Filter _filter = _Filter.none;
+
+  static bool _urgent(VisitSummary v) => v.riskLevel == 'urgent';
+  static DateTime get _today => DateUtils.dateOnly(DateTime.now());
+  static bool _dueToday(VisitSummary v) =>
+      DateUtils.dateOnly(v.nextVisit) == _today;
+  static bool _overdue(VisitSummary v) =>
+      DateUtils.dateOnly(v.nextVisit).isBefore(_today);
+
+  bool _matches(VisitSummary v) => switch (_filter) {
+    _Filter.none => true,
+    _Filter.today => _dueToday(v),
+    _Filter.overdue => _overdue(v),
+    _Filter.urgent => _urgent(v),
+  };
+
+  /// Today strip tiles: toggle their filter and show the Upcoming tab.
+  void _pick(BuildContext context, _Filter f) {
+    setState(() {
+      _filter = _filter == f ? _Filter.none : f;
+      _tab = 0;
+    });
+    DefaultTabController.of(context).animateTo(0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final language = widget.language;
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    return DefaultTabController(
+      length: 2,
+      child: BlocBuilder<HomeBloc, HomeState>(
+        builder: (context, h) {
+          final upcoming = _tab == 0;
+          final all = upcoming ? h.upcoming : h.visits;
+          final shown = all.where(_matches).toList();
+          final urgentCount = all.where(_urgent).length;
+          final Widget body;
+          if (h.profile == null && !h.loading) {
+            body = OutlinedButton.icon(
+              onPressed: widget.onSettings,
+              icon: const Icon(Icons.badge_outlined),
+              label: Text(language.tr('choose_profile')),
+            );
+          } else if (h.error != null && all.isEmpty) {
+            body = Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    h.error!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => context.read<HomeBloc>().add(
+                    const HomeRefreshRequested(),
+                  ),
+                  child: Text(language.tr('retry')),
+                ),
+              ],
+            );
+          } else if (h.loading && all.isEmpty) {
+            body = const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          } else if (shown.isEmpty) {
+            body = Text(
+              all.isEmpty
+                  ? language.tr(upcoming ? 'no_upcoming' : 'no_visits')
+                  : language.tr(
+                      _filter == _Filter.urgent ? 'no_urgent' : 'no_match',
+                    ),
+              style: theme.textTheme.bodyLarge?.copyWith(color: p.muted),
+            );
+          } else {
+            body = LayoutBuilder(
+              builder: (context, c) {
+                final cols = c.maxWidth >= 900
+                    ? 3
+                    : (c.maxWidth >= 560 ? 2 : 1);
+                final w = (c.maxWidth - (cols - 1) * 14) / cols;
+                return Wrap(
+                  spacing: 14,
+                  runSpacing: 14,
+                  children: [
+                    for (final v in shown)
+                      SizedBox(
+                        width: w,
+                        child: _VisitCard(
+                          visit: v,
+                          language: language,
+                          upcoming: upcoming,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionLabel(language.tr('visits')),
+              const SizedBox(height: 14),
+              Text(
+                h.profile == null
+                    ? language.tr('visits')
+                    : '${language.tr('visits')} · ${h.profile!.name}',
+                style: widget.wide
+                    ? theme.textTheme.headlineMedium
+                    : theme.textTheme.headlineSmall,
+              ),
+              if (h.profile != null) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    for (final (f, n, key, color, icon) in [
+                      (
+                        _Filter.today,
+                        h.upcoming.where(_dueToday).length,
+                        'due_today',
+                        p.accent,
+                        Icons.today_rounded,
+                      ),
+                      (
+                        _Filter.overdue,
+                        h.upcoming.where(_overdue).length,
+                        'overdue',
+                        theme.colorScheme.error,
+                        Icons.schedule_rounded,
+                      ),
+                      (
+                        _Filter.urgent,
+                        h.upcoming.where(_urgent).length,
+                        'urgent',
+                        theme.colorScheme.riskColor('urgent'),
+                        Icons.priority_high_rounded,
+                      ),
+                    ]) ...[
+                      if (f != _Filter.today) const SizedBox(width: 10),
+                      Expanded(
+                        child: _StatTile(
+                          count: n,
+                          label: language.tr(key),
+                          color: color,
+                          icon: icon,
+                          selected: _filter == f,
+                          onTap: () => _pick(context, f),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                // Due-today and overdue only mean something on Upcoming.
+                onTap: (i) => setState(() {
+                  _tab = i;
+                  if (i == 1 && _filter != _Filter.urgent) {
+                    _filter = _Filter.none;
+                  }
+                }),
+                tabs: [
+                  Tab(
+                    text:
+                        '${language.tr('upcoming_visits')} (${h.upcoming.length})',
+                  ),
+                  Tab(
+                    text:
+                        '${language.tr('recent_visits')} (${h.visits.length})',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FilterChip(
+                avatar: Icon(
+                  Icons.priority_high_rounded,
+                  size: 18,
+                  color: theme.colorScheme.riskColor('urgent'),
+                ),
+                label: Text(
+                  urgentCount > 0
+                      ? '${language.tr('urgent_only')} · $urgentCount'
+                      : language.tr('urgent_only'),
+                ),
+                selected: _filter == _Filter.urgent,
+                onSelected: (b) =>
+                    setState(() => _filter = b ? _Filter.urgent : _Filter.none),
+              ),
+              const SizedBox(height: 16),
+              body,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One tile of the Today strip: a count she can tap to filter her due list.
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.count,
+    required this.label,
+    required this.color,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+  final int count;
+  final String label;
+  final Color color;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = AppPalette.of(context);
-    return BlocBuilder<HomeBloc, HomeState>(
-      builder: (context, h) {
-        final Widget body;
-        if (h.profile == null && !h.loading) {
-          body = OutlinedButton.icon(
-            onPressed: onSettings,
-            icon: const Icon(Icons.badge_outlined),
-            label: Text(language.tr('choose_profile')),
-          );
-        } else if (h.error != null && h.visits.isEmpty) {
-          body = Row(
-            children: [
-              Expanded(
-                child: Text(
-                  h.error!,
-                  style: TextStyle(color: theme.colorScheme.error),
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected
+            ? color.withValues(alpha: 0.12)
+            : theme.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? color : p.line,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 18, color: color),
+                    const SizedBox(width: 6),
+                    Text(
+                      '$count',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: count > 0 ? color : p.muted,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              TextButton(
-                onPressed: () =>
-                    context.read<HomeBloc>().add(const HomeRefreshRequested()),
-                child: Text(language.tr('retry')),
-              ),
-            ],
-          );
-        } else if (h.loading && h.visits.isEmpty) {
-          body = const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        } else if (h.visits.isEmpty) {
-          body = Text(
-            language.tr('no_visits'),
-            style: theme.textTheme.bodyLarge?.copyWith(color: p.muted),
-          );
-        } else {
-          final cards = [
-            for (final v in h.visits) _VisitCard(visit: v, language: language),
-          ];
-          body = LayoutBuilder(
-            builder: (context, c) {
-              final cols = c.maxWidth >= 900 ? 3 : (c.maxWidth >= 560 ? 2 : 1);
-              final w = (c.maxWidth - (cols - 1) * 14) / cols;
-              return Wrap(
-                spacing: 14,
-                runSpacing: 14,
-                children: [
-                  for (final card in cards) SizedBox(width: w, child: card),
-                ],
-              );
-            },
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionLabel(language.tr('recent_visits')),
-            const SizedBox(height: 14),
-            Text(
-              h.profile == null
-                  ? language.tr('recent_visits')
-                  : '${language.tr('recent_visits')} · ${h.profile!.name}',
-              style: wide
-                  ? theme.textTheme.headlineMedium
-                  : theme.textTheme.headlineSmall,
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            body,
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// Sample lines in the visit language, so a first-time user knows what to say.
+class _TrySaying extends StatelessWidget {
+  const _TrySaying({required this.language});
+  final AppLanguage language;
+
+  static const _lines = [
+    'try_name',
+    'try_vitals',
+    'try_danger',
+    'try_birth',
+    'try_confirm',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.record_voice_over_outlined, color: p.rose),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    language.tr('try_saying'),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              language.tr('try_hint'),
+              style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
+            ),
+            const SizedBox(height: 14),
+            for (final (i, key) in _lines.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: p.roseSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: p.rose,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        language.tr(key),
+                        style: theme.textTheme.bodyLarge,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Start visit" for one woman; greyed out while a visit is starting or running.
+class _StartForButton extends StatelessWidget {
+  const _StartForButton({required this.patientId, required this.language});
+  final String patientId;
+  final AppLanguage language;
+
+  @override
+  Widget build(BuildContext context) {
+    final idle = context.select<IntakeBloc, bool>(
+      (b) =>
+          b.state.status != ConnectionStatus.connecting &&
+          b.state.status != ConnectionStatus.connected,
+    );
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.tonalIcon(
+        onPressed: idle ? () => startVisitFor(context, patientId) : null,
+        icon: const Icon(Icons.mic_rounded, size: 18),
+        label: Text(language.tr('start')),
+      ),
+    );
+  }
+}
+
+/// Start a visit for one woman (from her card or timeline): the agent opens on her form.
+/// Does nothing while a visit is already starting or running.
+void startVisitFor(BuildContext context, String patientId) {
+  final ashaId = context.read<HomeBloc>().state.profile?.id;
+  final intake = context.read<IntakeBloc>();
+  final status = intake.state.status;
+  if (ashaId == null ||
+      status == ConnectionStatus.connecting ||
+      status == ConnectionStatus.connected) {
+    return;
+  }
+  intake.add(
+    IntakeStartRequested(
+      intake.state.language,
+      ashaId: ashaId,
+      patientId: patientId,
+    ),
+  );
 }
 
 const _months = [
@@ -1397,9 +1736,26 @@ const _months = [
 String shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
 class _VisitCard extends StatelessWidget {
-  const _VisitCard({required this.visit, required this.language});
+  const _VisitCard({
+    required this.visit,
+    required this.language,
+    this.upcoming = false,
+  });
   final VisitSummary visit;
   final AppLanguage language;
+
+  /// On the Upcoming tab the due date leads: Today / Overdue / the date.
+  final bool upcoming;
+
+  DateTime get _due => DateUtils.dateOnly(visit.nextVisit);
+  bool get _overdue => _due.isBefore(DateUtils.dateOnly(DateTime.now()));
+
+  String _dueText() {
+    if (!upcoming) return shortDate(visit.nextVisit);
+    if (_overdue) return '${language.tr('overdue')} · ${shortDate(_due)}';
+    if (_due == DateUtils.dateOnly(DateTime.now())) return language.tr('today');
+    return shortDate(_due);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1412,7 +1768,10 @@ class _VisitCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => showVisitDetail(context, visit.id),
+        // Upcoming lists women: open her timeline. Recent lists visits: open the visit.
+        onTap: () => upcoming && visit.patientId.isNotEmpty
+            ? showPatientProfile(context, visit.patientId)
+            : showVisitDetail(context, visit.id),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -1472,13 +1831,20 @@ class _VisitCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '${language.tr('next_due')}: ${shortDate(visit.nextVisit)}',
+                    '${language.tr('next_due')}: ${_dueText()}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
+                      color: upcoming && _overdue
+                          ? theme.colorScheme.error
+                          : null,
                     ),
                   ),
                 ],
               ),
+              if (upcoming && visit.patientId.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _StartForButton(patientId: visit.patientId, language: language),
+              ],
             ],
           ),
         ),

@@ -20,6 +20,7 @@ class VisitSummary {
     required this.riskLevel,
     required this.nextVisit,
     this.month,
+    this.patientId = '',
   });
 
   final String id;
@@ -29,6 +30,34 @@ class VisitSummary {
   final String riskLevel; // normal | high | urgent
   final DateTime nextVisit;
   final int? month;
+  final String patientId;
+}
+
+/// One woman on an ASHA's list, as of today.
+class PatientInfo {
+  const PatientInfo({
+    required this.id,
+    required this.name,
+    required this.village,
+    this.age,
+    this.currentMonth,
+    this.ancCheckups = 0,
+  });
+  final String id;
+  final String name;
+  final String village;
+  final int? age;
+
+  /// Estimated from the month recorded and the time since.
+  final int? currentMonth;
+  final int ancCheckups;
+}
+
+/// A woman and all her saved visits, newest first.
+class PatientHistory {
+  const PatientHistory({required this.patient, required this.visits});
+  final PatientInfo patient;
+  final List<VisitDetail> visits;
 }
 
 /// A saved visit with everything that was recorded.

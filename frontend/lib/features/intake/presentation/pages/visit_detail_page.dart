@@ -11,19 +11,29 @@ import '../bloc/intake_bloc.dart';
 import '../catalog/anc_catalog.dart';
 import '../l10n.dart';
 import 'connect_page.dart' show shortDate;
+import 'patient_page.dart';
 
 /// Read-only pop-up for one saved visit, over the start page.
-Future<void> showVisitDetail(BuildContext context, String visitId) =>
-    showDialog<void>(
-      context: context,
-      barrierColor: AppPalette.of(context).ink.withValues(alpha: 0.35),
-      builder: (_) => VisitDetailPage(visitId: visitId),
-    );
+/// [showHistory]: offer "All her visits" (off when opened from her timeline).
+Future<void> showVisitDetail(
+  BuildContext context,
+  String visitId, {
+  bool showHistory = true,
+}) => showDialog<void>(
+  context: context,
+  barrierColor: AppPalette.of(context).ink.withValues(alpha: 0.35),
+  builder: (_) => VisitDetailPage(visitId: visitId, showHistory: showHistory),
+);
 
 /// Read-only view of one saved visit.
 class VisitDetailPage extends StatefulWidget {
-  const VisitDetailPage({super.key, required this.visitId});
+  const VisitDetailPage({
+    super.key,
+    required this.visitId,
+    this.showHistory = true,
+  });
   final String visitId;
+  final bool showHistory;
 
   @override
   State<VisitDetailPage> createState() => _VisitDetailPageState();
@@ -78,9 +88,26 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
                         '$error',
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
-                      AsyncSnapshot(hasData: true, :final data) => _Detail(
-                        visit: data!,
-                        lang: lang,
+                      AsyncSnapshot(hasData: true, :final data) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _Detail(visit: data!, lang: lang),
+                          if (widget.showHistory &&
+                              data.summary.patientId.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                onPressed: () => showPatientProfile(
+                                  context,
+                                  data.summary.patientId,
+                                ),
+                                icon: const Icon(Icons.timeline_rounded),
+                                label: Text(lang.tr('her_visits')),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       _ => const Padding(
                         padding: EdgeInsets.all(40),

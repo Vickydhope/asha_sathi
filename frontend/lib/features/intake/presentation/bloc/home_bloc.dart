@@ -24,6 +24,7 @@ class HomeState {
     this.ashas = const [],
     this.ashaId,
     this.visits = const [],
+    this.upcoming = const [],
     this.loading = false,
     this.voiceReady,
     this.error,
@@ -32,6 +33,9 @@ class HomeState {
   final List<AshaProfile> ashas;
   final String? ashaId;
   final List<VisitSummary> visits;
+
+  /// Her due list (each woman's next visit), soonest and overdue first.
+  final List<VisitSummary> upcoming;
   final bool loading;
 
   /// null = unknown yet; false = the server has no voice keys.
@@ -44,6 +48,7 @@ class HomeState {
     List<AshaProfile>? ashas,
     String? ashaId,
     List<VisitSummary>? visits,
+    List<VisitSummary>? upcoming,
     bool? loading,
     bool? voiceReady,
     String? Function()? error,
@@ -51,6 +56,7 @@ class HomeState {
     ashas: ashas ?? this.ashas,
     ashaId: ashaId ?? this.ashaId,
     visits: visits ?? this.visits,
+    upcoming: upcoming ?? this.upcoming,
     loading: loading ?? this.loading,
     voiceReady: voiceReady ?? this.voiceReady,
     error: error != null ? error() : this.error,
@@ -65,7 +71,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     on<HomeRefreshRequested>((_, emit) => _load(emit));
     on<HomeProfileChosen>((e, emit) async {
       await _profile.setAshaId(e.ashaId);
-      emit(state.copyWith(ashaId: e.ashaId, visits: const []));
+      emit(
+        state.copyWith(ashaId: e.ashaId, visits: const [], upcoming: const []),
+      );
       await _load(emit);
     });
   }
@@ -93,13 +101,26 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
     final id = state.ashaId;
     if (id == null || state.profile == null) {
-      emit(state.copyWith(loading: false, visits: const []));
+      emit(
+        state.copyWith(loading: false, visits: const [], upcoming: const []),
+      );
       return;
     }
-    final visits = await _history.recentVisits(id);
-    visits.fold(
-      (f) => emit(state.copyWith(loading: false, error: () => f.message)),
-      (list) => emit(state.copyWith(loading: false, visits: list)),
+    final (visits, upcoming) = await (
+      _history.recentVisits(id),
+      _history.upcomingVisits(id),
+    ).wait;
+    final failed = [
+      visits,
+      upcoming,
+    ].map((r) => r.fold((f) => f.message, (_) => null));
+    emit(
+      state.copyWith(
+        loading: false,
+        visits: visits.fold((_) => null, (l) => l),
+        upcoming: upcoming.fold((_) => null, (l) => l),
+        error: () => failed.nonNulls.firstOrNull,
+      ),
     );
   }
 }

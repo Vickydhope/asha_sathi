@@ -317,7 +317,15 @@ class VisitAgent(Agent):
 
     async def on_enter(self) -> None:
         async with self.ctl.lock:
-            await self.ctl.render()  # the patient list is on screen before she hears the question
+            await self.ctl.render()  # the patient list (or her prefilled form) is on screen first
+        if self.ctl.patient_id:  # started from her card: already chosen
+            s = self.ctl.state
+            last = f" {self.ctl.last_visit_text}." if self.ctl.last_visit_text else ""
+            self.session.generate_reply(instructions=(
+                f"The ASHA started this visit for {s.woman_name} (month {s.pregnancy_month or '?'}); her form is "
+                f"already prefilled.{last} Do NOT ask which woman it is. In one short {LANG_NAME[s.lang]} sentence "
+                f"greet the ASHA, say the visit is for {s.woman_name}, then ask: {self.ctl.status()['ask_next']}"))
+            return
         self.session.generate_reply(instructions=(
             f"Greet the ASHA in one short {LANG_NAME[self.ctl.state.lang]} sentence and ask which woman this "
             "visit is for: her name from the list on screen, or a new woman."))
@@ -551,6 +559,10 @@ async def entrypoint(ctx: JobContext) -> None:
     log.info("visit language: %s, asha: %s, voice: %s %s", lang, asha["id"],
              "sarvam" if use_sarvam(prefs.get("voice", "")) else "livekit", prefs)
     ctl = VisitController(ctx.room, participant.identity, lang, asha["id"], db)
+    # Started from a woman's card in the app: open on her form, skipping "who is this for?".
+    if pid := participant.attributes.get("patient_id", ""):
+        if err := ctl.choose(pid, False):  # only ids on this ASHA's own list are accepted
+            log.warning("ignoring patient_id from token: %s", err)
     session = build_session(lang, prefs)
     agent = VisitAgent(ctl)
 
