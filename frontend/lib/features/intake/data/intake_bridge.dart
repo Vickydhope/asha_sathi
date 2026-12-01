@@ -32,7 +32,8 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
   final List<CatalogImplementation> _catalogs;
   final _sessions = StreamController<IntakeSession<IntakeSurface>>.broadcast();
   IntakeSession<IntakeSurface> _session;
-  bool _muteWhileAgentSpeaks = false;
+  bool _muteWhileAgentSpeaks =
+      true; // the Settings default; IntakeBloc applies the saved value
   bool _micLive = false; // what the room's mic track is set to right now
 
   Room? _room;

@@ -40,9 +40,9 @@ void main() {
     await ProfileRepositoryImpl(prefs).setVoice(v.copyWith(speaker: () => null));
     expect(ProfileRepositoryImpl(prefs).voice.speaker, isNull);
 
-    // Mute-while-speaking is off by default and remembered once switched on.
-    expect(first.muteWhileSpeaking, isFalse);
-    await ProfileRepositoryImpl(prefs).setVoice(v.copyWith(muteWhileSpeaking: true));
-    expect(ProfileRepositoryImpl(prefs).voice.muteWhileSpeaking, isTrue);
+    // Mute-while-speaking is on by default and remembered once switched off.
+    expect(first.muteWhileSpeaking, isTrue);
+    await ProfileRepositoryImpl(prefs).setVoice(v.copyWith(muteWhileSpeaking: false));
+    expect(ProfileRepositoryImpl(prefs).voice.muteWhileSpeaking, isFalse);
   });
 }

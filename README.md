@@ -111,7 +111,8 @@ All of them live in `.env` (copy `.env.example`). The backend loads it from the 
 | `SARVAM_API_KEY` | – | **Recommended.** Native Indian voice: Sarvam Saaras STT (`codemix`, built for Hinglish) and Bulbul v3 TTS (voice `ishita`). Without it, the LiveKit Inference models below are used |
 | `SARVAM_SPEAKER` / `SARVAM_PACE` | `ishita` / `1.0` | Bulbul voice (female v3 voices include ishita, ritu, pooja, simran, kavya, shreya, priya, neha) and speed. The voice speaks the visit's language (`hi-IN`, `mr-IN` or `en-IN`) |
 | `DEFAULT_LANGUAGE` | `hi` | Fallback visit language (`hi`, `mr`, `en`) when a manually created token has no `language` attribute |
-| `VOICE_PROVIDER` | `auto` | `auto` = Sarvam when its key is set; `livekit` = always use LiveKit Inference |
+| `SARVAM_STT_MODEL` / `SARVAM_TTS_MODEL` | `saaras:v3` / `bulbul:v3` | Sarvam model ids for speech-to-text and voice |
+| `VOICE_PROVIDER` | `auto` | `auto` (or `sarvam`) = Sarvam when its key is set; `livekit` = always use LiveKit Inference. The app's Settings can override this per device (see [Voice](#voice-sarvam-and-livekit)) |
 | `ENDPOINTING_MIN_DELAY` | `0.8` | Seconds of silence before her turn ends. Raise it if the agent cuts her off |
 | `STT_MODEL` / `STT_LANGUAGE` | `deepgram/nova-3` / empty | Fallback speech-to-text. Empty = recognise in the visit language (`hi`, `mr`, `en`). `multi` handles Hindi-English code-switching but not Marathi |
 | `LLM_MODEL` | `openai/gpt-4.1-mini` | Extraction and conversation (LiveKit Inference id) |
@@ -119,8 +120,9 @@ All of them live in `.env` (copy `.env.example`). The backend loads it from the 
 | `VAD_ACTIVATION_THRESHOLD` / `VAD_MIN_SILENCE_DURATION` | `0.5` / `0.6` | Silero VAD (raise the silence duration for slower speakers) |
 | `TOKEN_PORT` / `WEB_PORT` | `8000` / `3000` | Ports |
 
-STT, LLM and TTS go through **LiveKit Inference**, so a LiveKit Cloud project's keys are the only
-secrets you need. Flutter build-time options (`--dart-define`): `TOKEN_ENDPOINT` (default
+Only the three LiveKit keys are required: the LLM, and the fallback speech-to-text and voice, run
+through **LiveKit Inference**, billed to your LiveKit Cloud project. `SARVAM_API_KEY` is optional and
+adds the more natural Indian voice. Flutter build-time options (`--dart-define`): `TOKEN_ENDPOINT` (default
 `/api/token`), and `LIVEKIT_URL` / `LIVEKIT_TOKEN` to prefill *Settings → Connect manually*.
 
 | `DB_PATH` / `SEED_DEMO` / `DEFAULT_ASHA` | `saathi.db` (Docker: `/data/saathi.db`) / `true` / first ASHA | SQLite file for patients and visits. Seed 2 demo ASHAs × 6 women. ASHA used when a token has none |
@@ -179,7 +181,7 @@ time (for example, month 11 or Hb 40 are rejected and returned to the LLM).
 3. **Save.** This happens once, on confirm. A new woman is added to that ASHA's list.
 
 **API:**
-- `GET /api/token?lang=&asha=` (the ASHA id travels as a token attribute)
+- `GET /api/token?lang=&asha=[&voice=sarvam|livekit&speaker=&pace=&stt=multi]`: the ASHA id and the optional voice settings travel as token attributes. Voice values are checked against fixed lists (`pace` 0.5–2.0); anything else gets a 400 with the reason
 - `GET /api/ashas`
 - `GET /api/visits?asha=`
 - `GET /api/visits/{id}`
@@ -204,6 +206,26 @@ Speech-to-text is billed for every second the mic is connected, silence included
 - Taps get a one-word acknowledgement ("ठीक है") plus the next question, with no read-back.
 - Risk is spoken as a 2–3 word cause plus the action (*"BP और सिरदर्द: आज ही PHC रेफ़र करें, 108 बुलाएँ"*); the full reasons stay on screen.
 - Saathi is only interrupted when she's actually speaking.
+
+### Voice: Sarvam and LiveKit
+
+| Part | With `SARVAM_API_KEY` | Without it, or provider = LiveKit |
+|---|---|---|
+| Speech-to-text | Sarvam **Saaras v3** (`codemix` for hi/mr: Devanagari words, English terms like BP and Hb in Latin script) | LiveKit Inference **Deepgram nova-3**, in the visit language; `multi` for Hinglish (no Marathi) |
+| Voice | Sarvam **Bulbul v3**, speaker `ishita` by default | LiveKit Inference **Inworld TTS-2**, voice `Ashley` |
+| LLM | LiveKit Inference `gpt-4.1-mini` (always) | same |
+| Turn detection | Silero VAD, runs locally (always) | same |
+
+- **Automatic fallback.** With a Sarvam key, speech-to-text and voice are each a fallback chain: Sarvam first, then LiveKit Inference. If Sarvam fails mid-visit (an outage, or credits run out), the visit carries on in the LiveKit voice instead of ending. Sarvam isn't retried within a visit.
+- **Settings in the app** (⚙️, saved on the device, used from the next visit):
+  - *Provider:* Auto (the server's `VOICE_PROVIDER`), Sarvam, or LiveKit Inference.
+  - *Sarvam:* speaker (ishita, ritu, pooja, simran, kavya, shreya, priya, neha) and speed (0.5–2.0×).
+  - *LiveKit:* Hinglish speech recognition (Deepgram `multi`).
+  - *Mute mic while Saathi speaks:* **on by default.** Background noise counts as an interruption, so without this Saathi pauses for about 2 seconds (the agent's false-interruption timeout) when the room is loud. With it on, the app turns the mic off while she speaks and back on as soon as she stops. Her own mute button still wins. Voice can't interrupt Saathi then, but taps can. Applies immediately, even mid-visit.
+
+  The app sends these with the token request; the token server checks them and the agent checks them again, so a hand-made token can't pass anything else through. Anything not set uses `.env`.
+- **Privacy.** Session recording to LiveKit Cloud is switched off (`record=False`; livekit-agents records by default). Saathi stores no audio: speech is streamed to the speech-to-text provider and only the confirmed visit record is saved.
+- **Limits and cost.** On LiveKit's free plan, Inference allows 5 concurrent speech-to-text and 5 voice connections, so at most 5 visits at the same time when using the LiveKit voice. Each visit holds one of each. Speech-to-text is billed per connected second and voice per character; see [Ending a visit](#ending-a-visit-cost-safeguards) for the safeguards.
 
 ### Agent (`backend/agent.py`)
 

@@ -156,7 +156,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
     speaker: _prefs.getString(_speakerKey),
     pace: _prefs.getDouble(_paceKey),
     hinglish: _prefs.getBool(_hinglishKey) ?? false,
-    muteWhileSpeaking: _prefs.getBool(_muteKey) ?? false,
+    muteWhileSpeaking: _prefs.getBool(_muteKey) ?? true,
   );
 
   @override

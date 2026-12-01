@@ -19,7 +19,7 @@ class VoiceSettings {
     this.speaker,
     this.pace,
     this.hinglish = false,
-    this.muteWhileSpeaking = false,
+    this.muteWhileSpeaking = true,
   });
   final VoiceProvider provider;
 
