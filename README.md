@@ -12,8 +12,13 @@ speaks, flags danger signs immediately, and produces the paperwork at the end.
 - **Only the next relevant step** appears on screen. Each step is an A2UI v1.0 surface sent over LiveKit RPC.
 - **Tap or type any time.** Voice and touch stay in sync, and the agent never re-asks something already answered.
 - **Danger signs come from fixed rules, not the LLM.** For example, high BP plus headache, blurred vision or swelling is flagged as possible pre-eclampsia, with the action "refer to PHC today, call 108".
-- **Each Saathi has her own list of women.** After *Start visit* the agent first asks *who* the visit is for. She says a name or taps it, and the form starts prefilled from that woman's record (name, age, month, last BP and Hb), or she adds a new woman.
-- **Every confirmed visit is saved** (SQLite in a Docker volume) and shows under **Recent visits** on the start screen. Tap a visit for its details.
+- **Each Saathi has her own list of women.** After *Start visit* the agent first asks *who* the visit is for. She says a name or taps it, and the form starts prefilled from that woman's record (name, age, month, last BP and Hb), or she adds a new woman. **Starting from a woman's card skips that question:** the visit opens on her prefilled form.
+- **Every confirmed visit is saved** (SQLite in a Docker volume). The start screen's **Visits** section has two tabs:
+  - **Upcoming:** her due list, one card per woman (from her latest visit), overdue and today first, urgent first on the same day. Each card shows *Today*, *Overdue* or the date, and has a **Start visit** button for that woman.
+  - **Recent:** saved visits, newest first. Tap one for its details.
+  - Above the tabs, a **Today strip** counts *Due today*, *Overdue* and *Urgent*. Tap a count to filter; an *Urgent only* chip filters either tab.
+- **A woman's timeline.** Tap an Upcoming card (or *All her visits* on a visit) for her profile: age, month, ANC check-ups, latest risk, next due date, BP and Hb trend across visits, and every visit on a timeline.
+- **"Try saying" card** on the start screen: five sample lines in the chosen language, so a first-time user knows what to say.
 - **The ASHA chooses the next visit date.** The rules *suggest* one (today when urgent, 2 days when high risk, 30, 14 or 7 days by month). She taps *Use this date*, picks another, or says one, and she can change it until she confirms. *Confirm & save* stays disabled until a date is chosen.
 - **The paperwork is generated:** ANC register entry, diary entry, due-list date, plus a referral slip or ANM alert when there's a risk.
 - **Responsive UI:** a live visit record docked beside the form on tablet and desktop, and a collapsible header on phones. It has labels in the visit language, live captions, and light and dark themes.
@@ -176,15 +181,20 @@ time (for example, month 11 or Hb 40 are rejected and returned to the LLM).
 - `visits`: the full record as JSON, plus risk and next visit date.
 
 **Visit flow:**
-1. **Choose a patient.** The agent gets her list (in its instructions and on screen as `PatientPicker`) and calls `choose_patient(patient_id | new_patient)`. A tap sends `select_patient` with its context bound to `/selected_patient`.
+1. **Choose a patient.** Started from a woman's card, the token carries `patient_id` and the agent opens on her form (it checks she is on that ASHA's list). Otherwise the agent gets her list (in its instructions and on screen as `PatientPicker`) and calls `choose_patient(patient_id | new_patient)`. A tap sends `select_patient` with its context bound to `/selected_patient`.
 2. **Visit.** As before.
 3. **Save.** This happens once, on confirm. A new woman is added to that ASHA's list.
 
 **API:**
 - `GET /api/token?lang=&asha=[&voice=sarvam|livekit&speaker=&pace=&stt=multi]`: the ASHA id and the optional voice settings travel as token attributes. Voice values are checked against fixed lists (`pace` 0.5–2.0); anything else gets a 400 with the reason
+- `GET /api/token?…&patient=<id>`: start the visit for one woman. She must be on that ASHA's list, else 400
 - `GET /api/ashas`
-- `GET /api/visits?asha=`
+- `GET /api/visits?asha=[&limit=20]`: recent visits, newest first
+- `GET /api/upcoming?asha=[&limit=50]`: her due list, each woman's latest visit by next-visit date (overdue first, then urgent before high before normal)
+- `GET /api/patients/{id}`: one woman and all her visits (full records), newest first; 404 if unknown
 - `GET /api/visits/{id}`
+
+"Her latest visit" breaks ties on the save time (stored to the second) by insert order, so two visits saved in the same second still resolve to the newer one.
 
 ### Ending a visit (cost safeguards)
 
@@ -224,6 +234,7 @@ Speech-to-text is billed for every second the mic is connected, silence included
   - *Mute mic while Saathi speaks:* **on by default.** Background noise counts as an interruption, so without this Saathi pauses for about 2 seconds (the agent's false-interruption timeout) when the room is loud. With it on, the app turns the mic off while she speaks and back on as soon as she stops. Her own mute button still wins. Voice can't interrupt Saathi then, but taps can. Applies immediately, even mid-visit.
 
   The app sends these with the token request; the token server checks them and the agent checks them again, so a hand-made token can't pass anything else through. Anything not set uses `.env`.
+- **Which voice is live.** During a visit, a chip at the end of the *Live visit capture* header shows the voice in use, e.g. **Sarvam · ishita** or **LiveKit · Ashley**. If Sarvam fails mid-visit it turns amber: **LiveKit · Ashley (Sarvam unavailable)**, and the agent logs it. The agent publishes this as the `saathi.voice` / `saathi.voice_fallback` participant attributes.
 - **Privacy.** Session recording to LiveKit Cloud is switched off (`record=False`; livekit-agents records by default). Saathi stores no audio: speech is streamed to the speech-to-text provider and only the confirmed visit record is saved.
 - **Limits and cost.** On LiveKit's free plan, Inference allows 5 concurrent speech-to-text and 5 voice connections, so at most 5 visits at the same time when using the LiveKit voice. Each visit holds one of each. Speech-to-text is billed per connected second and voice per character; see [Ending a visit](#ending-a-visit-cost-safeguards) for the safeguards.
 
