@@ -67,16 +67,11 @@ class LiveVisitCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (s.voiceLabel.isNotEmpty) ...[
-                  Flexible(
-                    child: _VoiceChip(
-                      label: s.voiceLabel,
-                      fallback: s.voiceFallback,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
                 const _Elapsed(),
+                if (s.voiceLabel.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _VoiceChip(label: s.voiceLabel, fallback: s.voiceFallback),
+                ],
               ],
             ),
             Divider(height: 24, color: p.line),
@@ -348,10 +343,13 @@ class _VoiceChip extends StatelessWidget {
               color: fg,
             ),
             const SizedBox(width: 4),
-            Flexible(
+            // Fixed max width: only the title stretches, so the chip stays at the end.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
+                maxLines: 1,
                 style: Theme.of(context).textTheme.labelSmall
                     ?.copyWith(color: fg, fontWeight: FontWeight.w600),
               ),
