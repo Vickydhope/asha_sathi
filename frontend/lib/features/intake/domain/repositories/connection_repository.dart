@@ -6,5 +6,6 @@ abstract interface class ConnectionRepository {
   Future<Result<ConnectionConfig>> fetchConfig(
     AppLanguage language, {
     String? ashaId,
+    VoiceSettings voice = const VoiceSettings(),
   });
 }

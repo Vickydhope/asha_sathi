@@ -9,6 +9,39 @@ enum AgentActivity { waiting, listening, thinking, speaking }
 /// Visit language. The name is the code the agent and token server use.
 enum AppLanguage { hi, mr, en }
 
+/// Speech-to-text + voice for the next visit. `auto` = the server's default (.env VOICE_PROVIDER).
+enum VoiceProvider { auto, sarvam, livekit }
+
+/// Voice choices from Settings. null / false = the server's .env default.
+class VoiceSettings {
+  const VoiceSettings({
+    this.provider = VoiceProvider.auto,
+    this.speaker,
+    this.pace,
+    this.hinglish = false,
+  });
+  final VoiceProvider provider;
+
+  /// Sarvam Bulbul voice and speed.
+  final String? speaker;
+  final double? pace;
+
+  /// LiveKit Inference: Hinglish speech recognition (Deepgram "multi"; no Marathi).
+  final bool hinglish;
+
+  VoiceSettings copyWith({
+    VoiceProvider? provider,
+    String? Function()? speaker,
+    double? pace,
+    bool? hinglish,
+  }) => VoiceSettings(
+    provider: provider ?? this.provider,
+    speaker: speaker != null ? speaker() : this.speaker,
+    pace: pace ?? this.pace,
+    hinglish: hinglish ?? this.hinglish,
+  );
+}
+
 class ConnectionConfig {
   const ConnectionConfig({
     required this.url,

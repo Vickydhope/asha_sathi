@@ -31,6 +31,7 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
   Future<Result<ConnectionConfig>> fetchConfig(
     AppLanguage language, {
     String? ashaId,
+    VoiceSettings voice = const VoiceSettings(),
   }) async {
     try {
       // The token carries the language and the ASHA id (her patient list) for the agent.
@@ -39,6 +40,19 @@ class ConnectionRepositoryImpl implements ConnectionRepository {
           ...endpoint.queryParameters,
           'lang': language.name,
           'asha': ?ashaId,
+          // Only what Settings changed; the server's .env covers the rest.
+          ...switch (voice.provider) {
+            VoiceProvider.auto => const <String, String>{},
+            VoiceProvider.sarvam => {
+              'voice': 'sarvam',
+              'speaker': ?voice.speaker,
+              'pace': ?voice.pace?.toStringAsFixed(2),
+            },
+            VoiceProvider.livekit => {
+              'voice': 'livekit',
+              if (voice.hinglish) 'stt': 'multi',
+            },
+          },
         },
       );
       final res = await _dio.getUri<Map<String, dynamic>>(uri);

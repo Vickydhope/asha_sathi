@@ -18,4 +18,6 @@ abstract interface class ProfileRepository {
   Future<void> setAshaId(String id);
   AppLanguage? get language;
   Future<void> setLanguage(AppLanguage language);
+  VoiceSettings get voice;
+  Future<void> setVoice(VoiceSettings voice);
 }

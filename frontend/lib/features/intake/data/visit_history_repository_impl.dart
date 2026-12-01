@@ -141,4 +141,32 @@ class ProfileRepositoryImpl implements ProfileRepository {
   @override
   Future<void> setLanguage(AppLanguage language) =>
       _prefs.setString(_languageKey, language.name);
+
+  static const _voiceKey = 'voice_provider';
+  static const _speakerKey = 'voice_speaker';
+  static const _paceKey = 'voice_pace';
+  static const _hinglishKey = 'voice_hinglish';
+
+  @override
+  VoiceSettings get voice => VoiceSettings(
+    provider:
+        VoiceProvider.values.asNameMap()[_prefs.getString(_voiceKey)] ??
+        VoiceProvider.auto,
+    speaker: _prefs.getString(_speakerKey),
+    pace: _prefs.getDouble(_paceKey),
+    hinglish: _prefs.getBool(_hinglishKey) ?? false,
+  );
+
+  @override
+  Future<void> setVoice(VoiceSettings v) async {
+    await _prefs.setString(_voiceKey, v.provider.name);
+    final speaker = v.speaker, pace = v.pace;
+    await (speaker == null
+        ? _prefs.remove(_speakerKey)
+        : _prefs.setString(_speakerKey, speaker));
+    await (pace == null
+        ? _prefs.remove(_paceKey)
+        : _prefs.setDouble(_paceKey, pace));
+    await _prefs.setBool(_hinglishKey, v.hinglish);
+  }
 }

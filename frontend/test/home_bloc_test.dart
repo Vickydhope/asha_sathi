@@ -33,6 +33,10 @@ class _Profile implements ProfileRepository {
   AppLanguage? language;
   @override
   Future<void> setLanguage(AppLanguage l) async => language = l;
+  @override
+  VoiceSettings voice = const VoiceSettings();
+  @override
+  Future<void> setVoice(VoiceSettings v) async => voice = v;
 }
 
 Future<HomeState> _loaded(HomeBloc bloc) async {

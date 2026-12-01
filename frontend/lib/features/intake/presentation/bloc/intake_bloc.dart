@@ -37,6 +37,12 @@ final class IntakeLanguageChanged extends IntakeEvent {
   final AppLanguage language;
 }
 
+/// Picked in Settings; used by the next visit.
+final class IntakeVoiceChanged extends IntakeEvent {
+  const IntakeVoiceChanged(this.voice);
+  final VoiceSettings voice;
+}
+
 final class IntakeMicToggled extends IntakeEvent {
   const IntakeMicToggled();
 }
@@ -72,6 +78,7 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
       _session.setLanguage(e.language);
       _profile.setLanguage(e.language); // survives a reload
     });
+    on<IntakeVoiceChanged>((e, _) => _profile.setVoice(e.voice));
     on<IntakeDisconnectRequested>(
       (e, _) => _session.disconnect(notice: e.notice),
     );
@@ -81,6 +88,9 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
   final ConnectionRepository _connection;
   final ProfileRepository _profile;
   late final StreamSubscription<IntakeSession<Surface>> _sub;
+
+  /// Remembered on this device; read by the Settings sheet.
+  VoiceSettings get voice => _profile.voice;
 
   Future<void> _onStart(
     IntakeStartRequested e,
@@ -93,7 +103,11 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
         error: () => null,
       ),
     );
-    final config = await _connection.fetchConfig(e.language, ashaId: e.ashaId);
+    final config = await _connection.fetchConfig(
+      e.language,
+      ashaId: e.ashaId,
+      voice: _profile.voice,
+    );
     await config.fold(
       (f) async => emit(
         state.copyWith(status: ConnectionStatus.failed, error: () => f.message),

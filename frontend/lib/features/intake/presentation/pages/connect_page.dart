@@ -1077,78 +1077,206 @@ void showSettingsSheet(BuildContext context) {
     body: (dialogContext) {
       final theme = Theme.of(dialogContext);
       final p = AppPalette.of(dialogContext);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _OptionTile(
-            leading: Icon(Icons.language_rounded, color: p.rose),
-            title: lang.tr('language'),
-            subtitle: languageName(lang),
-            selected: false,
-            onTap: () {
-              Navigator.pop(dialogContext);
-              showLanguageSheet(context);
-            },
-          ),
-          _OptionTile(
-            leading: Icon(Icons.badge_outlined, color: p.rose),
-            title: lang.tr('profile'),
-            subtitle: context.read<HomeBloc>().state.profile?.name,
-            selected: false,
-            onTap: () {
-              Navigator.pop(dialogContext);
-              showProfileSheet(context);
-            },
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${lang.tr('advanced')} · ${lang.tr('manual')}',
-            style: theme.textTheme.titleSmall,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            lang.tr('manual_desc'),
-            style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: url,
-            decoration: const InputDecoration(
-              labelText: 'LiveKit URL',
-              hintText: 'wss://xxxx.livekit.cloud',
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: token,
-            decoration: const InputDecoration(labelText: 'Token'),
-            obscureText: true,
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              intake.add(
-                IntakeConnectRequested(
-                  ConnectionConfig(
-                    url: url.text,
-                    token: token.text,
-                    language: lang,
+      var v = intake.voice;
+      return StatefulBuilder(
+        builder: (context2, setState) {
+          void setVoice(VoiceSettings n) {
+            setState(() => v = n);
+            intake.add(
+              IntakeVoiceChanged(n),
+            ); // remembered; used by the next visit
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _OptionTile(
+                leading: Icon(Icons.language_rounded, color: p.rose),
+                title: lang.tr('language'),
+                subtitle: languageName(lang),
+                selected: false,
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  showLanguageSheet(context);
+                },
+              ),
+              _OptionTile(
+                leading: Icon(Icons.badge_outlined, color: p.rose),
+                title: lang.tr('profile'),
+                subtitle: context.read<HomeBloc>().state.profile?.name,
+                selected: false,
+                onTap: () {
+                  Navigator.pop(dialogContext);
+                  showProfileSheet(context);
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${lang.tr('advanced')} · Voice provider',
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Speech-to-text and voice for the next visit.',
+                style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
+              ),
+              const SizedBox(height: 12),
+              for (final (k, title, sub) in const [
+                (
+                  VoiceProvider.auto,
+                  'Auto',
+                  'Server default (.env VOICE_PROVIDER)',
+                ),
+                (
+                  VoiceProvider.sarvam,
+                  'Sarvam',
+                  'Native Indian voice, Hinglish-aware. Uses LiveKit if the server has no Sarvam key',
+                ),
+                (
+                  VoiceProvider.livekit,
+                  'LiveKit Inference',
+                  'Deepgram + Inworld; needs only the LiveKit keys',
+                ),
+              ]) ...[
+                _OptionTile(
+                  leading: Icon(
+                    Icons.record_voice_over_outlined,
+                    color: p.rose,
+                  ),
+                  title: title,
+                  subtitle: sub,
+                  selected: k == v.provider,
+                  onTap: () => setVoice(v.copyWith(provider: k)),
+                ),
+                if (k == v.provider && k == VoiceProvider.sarvam)
+                  _VoiceOptions(
+                    children: [
+                      DropdownButtonFormField<String?>(
+                        initialValue: v.speaker,
+                        decoration: const InputDecoration(labelText: 'Speaker'),
+                        items: [
+                          const DropdownMenuItem(
+                            child: Text('Server default (.env SARVAM_SPEAKER)'),
+                          ),
+                          for (final s in sarvamSpeakers)
+                            DropdownMenuItem(value: s, child: Text(s)),
+                        ],
+                        onChanged: (s) =>
+                            setVoice(v.copyWith(speaker: () => s)),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Speed ${(v.pace ?? 1.0).toStringAsFixed(2)}×',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      Slider(
+                        value: v.pace ?? 1.0,
+                        min: 0.5,
+                        max: 2.0,
+                        divisions: 30,
+                        label: '${(v.pace ?? 1.0).toStringAsFixed(2)}×',
+                        onChanged: (x) =>
+                            setState(() => v = v.copyWith(pace: x)),
+                        // Save once the drag ends, not on every frame.
+                        onChangeEnd: (x) => setVoice(v.copyWith(pace: x)),
+                      ),
+                    ],
+                  ),
+                if (k == v.provider && k == VoiceProvider.livekit)
+                  _VoiceOptions(
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hinglish speech recognition'),
+                        subtitle: const Text(
+                          'Deepgram "multi" for mixed Hindi-English. No Marathi',
+                        ),
+                        value: v.hinglish,
+                        onChanged: (b) => setVoice(v.copyWith(hinglish: b)),
+                      ),
+                    ],
+                  ),
+              ],
+              if (v.provider == VoiceProvider.livekit) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '${lang.tr('advanced')} · ${lang.tr('manual')}',
+                  style: theme.textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  lang.tr('manual_desc'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: url,
+                  decoration: const InputDecoration(
+                    labelText: 'LiveKit URL',
+                    hintText: 'wss://xxxx.livekit.cloud',
                   ),
                 ),
-              );
-            },
-            icon: const Icon(Icons.link_rounded),
-            label: Text(lang.bi('connect')),
-          ),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(lang.tr('done')),
-          ),
-        ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: token,
+                  decoration: const InputDecoration(labelText: 'Token'),
+                  obscureText: true,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    intake.add(
+                      IntakeConnectRequested(
+                        ConnectionConfig(
+                          url: url.text,
+                          token: token.text,
+                          language: lang,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.link_rounded),
+                  label: Text(lang.bi('connect')),
+                ),
+              ],
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(lang.tr('done')),
+              ),
+            ],
+          );
+        },
       );
     },
+  );
+}
+
+/// Sarvam Bulbul v3 female voices (the token server accepts the same list).
+const sarvamSpeakers = [
+  'ishita',
+  'ritu',
+  'pooja',
+  'simran',
+  'kavya',
+  'shreya',
+  'priya',
+  'neha',
+];
+
+/// The selected provider's own options, indented under its tile.
+class _VoiceOptions extends StatelessWidget {
+  const _VoiceOptions({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 4, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
   );
 }
 

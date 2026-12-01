@@ -18,4 +18,26 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(ProfileRepositoryImpl(prefs).language, isNull);
   });
+
+  test('voice settings survive a reload; default = server', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final first = ProfileRepositoryImpl(prefs).voice;
+    expect(first.provider, VoiceProvider.auto);
+    expect(first.speaker, isNull);
+
+    await ProfileRepositoryImpl(prefs).setVoice(
+      const VoiceSettings(
+        provider: VoiceProvider.sarvam,
+        speaker: 'ritu',
+        pace: 1.2,
+      ),
+    );
+    final v = ProfileRepositoryImpl(prefs).voice;
+    expect((v.provider, v.speaker, v.pace), (VoiceProvider.sarvam, 'ritu', 1.2));
+
+    // "Default" speaker clears the saved one.
+    await ProfileRepositoryImpl(prefs).setVoice(v.copyWith(speaker: () => null));
+    expect(ProfileRepositoryImpl(prefs).voice.speaker, isNull);
+  });
 }

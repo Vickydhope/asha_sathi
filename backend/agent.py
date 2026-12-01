@@ -28,6 +28,7 @@ import store
 from a2ui import render_messages
 from anc_state import AncVisitState, DangerSign
 from i18n import LANGS, local
+from token_server import voice_prefs
 
 load_dotenv()
 log = logging.getLogger("anc-visit")
@@ -416,40 +417,44 @@ class VisitAgent(Agent):
         return out
 
 
-def use_sarvam() -> bool:
-    """Sarvam (native Indian voices + Hinglish STT) when its key is set, unless VOICE_PROVIDER=livekit."""
-    return bool(os.getenv("SARVAM_API_KEY")) and os.getenv("VOICE_PROVIDER", "auto") != "livekit"
+def use_sarvam(choice: str = "") -> bool:
+    """Sarvam (native Indian voices + Hinglish STT) when its key is set, unless the provider is livekit.
+    `choice` is the app's Settings pick ("sarvam" / "livekit"); empty = .env VOICE_PROVIDER."""
+    pref = choice if choice in ("sarvam", "livekit") else os.getenv("VOICE_PROVIDER", "auto")
+    return bool(os.getenv("SARVAM_API_KEY")) and pref != "livekit"
 
 
-def _livekit_voice(lang: str) -> tuple[Any, Any]:
+def _livekit_voice(lang: str, prefs: dict[str, str]) -> tuple[Any, Any]:
     """LiveKit Inference STT/TTS (needs only the LiveKit keys)."""
     return (
         # Recognise in the visit's own language: nova-3 supports hi, mr and en monolingually, while its "multi"
         # mode covers fewer languages (no Marathi). STT_LANGUAGE overrides, e.g. "multi" for heavy Hinglish.
         inference.STT(model=os.getenv("STT_MODEL", "deepgram/nova-3"),
-                      language=os.getenv("STT_LANGUAGE") or {"hi": "hi", "mr": "mr", "en": "en"}.get(lang, "hi")),
+                      language=prefs.get("stt") or os.getenv("STT_LANGUAGE")
+                      or {"hi": "hi", "mr": "mr", "en": "en"}.get(lang, "hi")),
         # Default: Inworld TTS-2 "Ashley", a warm natural female voice that also speaks Hindi and Marathi.
         inference.TTS(model=os.getenv("TTS_MODEL", "inworld/inworld-tts-2"),
                       voice=os.getenv("TTS_VOICE") or "Ashley", language=lang),
     )
 
 
-def build_voice(lang: str = "hi") -> tuple[Any, Any]:
-    """(stt, tts) for the visit language.
+def build_voice(lang: str = "hi", prefs: dict[str, str] | None = None) -> tuple[Any, Any]:
+    """(stt, tts) for the visit language. `prefs` = the app's Settings (voice_prefs); unset keys use .env.
 
     With a Sarvam key: Sarvam first, LiveKit Inference as automatic fallback, so a Sarvam outage
     or exhausted credits degrade the voice instead of ending the visit.
     """
-    fallback_stt, fallback_tts = _livekit_voice(lang)
-    if not use_sarvam():
+    prefs = prefs or {}
+    fallback_stt, fallback_tts = _livekit_voice(lang, prefs)
+    if not use_sarvam(prefs.get("voice", "")):
         return fallback_stt, fallback_tts
     code = f"{lang}-IN"
     sarvam_stt = sarvam.STT(language=code, model=os.getenv("SARVAM_STT_MODEL", "saaras:v3"),
                             # codemix: local words in Devanagari, English terms (BP, Hb, IFA) in Latin script.
                             mode="transcribe" if lang == "en" else "codemix")
     sarvam_tts = sarvam.TTS(target_language_code=code, model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
-                            speaker=os.getenv("SARVAM_SPEAKER", "ishita"),
-                            pace=float(os.getenv("SARVAM_PACE", "1.0")))
+                            speaker=prefs.get("speaker") or os.getenv("SARVAM_SPEAKER", "ishita"),
+                            pace=float(prefs.get("pace") or os.getenv("SARVAM_PACE", "1.0")))
     # No retries on Sarvam: errors like exhausted credits don't recover within a visit.
     return (
         stt.FallbackAdapter([sarvam_stt, fallback_stt], max_retry_per_stt=0),
@@ -457,8 +462,8 @@ def build_voice(lang: str = "hi") -> tuple[Any, Any]:
     )
 
 
-def build_session(lang: str = "hi") -> AgentSession:
-    stt, tts = build_voice(lang)
+def build_session(lang: str = "hi", prefs: dict[str, str] | None = None) -> AgentSession:
+    stt, tts = build_voice(lang, prefs)
     return AgentSession(
         stt=stt,
         llm=os.getenv("LLM_MODEL", "openai/gpt-4.1-mini"),
@@ -531,9 +536,15 @@ async def entrypoint(ctx: JobContext) -> None:
     db = store.connect()
     asha = store.get_asha(db, participant.attributes.get("asha_id", "") or os.getenv("DEFAULT_ASHA", ""))
     asha = asha or (store.list_ashas(db) or [{"id": ""}])[0]
-    log.info("visit language: %s, asha: %s", lang, asha["id"])
+    try:
+        prefs = voice_prefs(participant.attributes)
+    except ValueError as e:  # a hand-made token; use .env
+        log.warning("ignoring voice settings: %s", e)
+        prefs = {}
+    log.info("visit language: %s, asha: %s, voice: %s %s", lang, asha["id"],
+             "sarvam" if use_sarvam(prefs.get("voice", "")) else "livekit", prefs)
     ctl = VisitController(ctx.room, participant.identity, lang, asha["id"], db)
-    session = build_session(lang)
+    session = build_session(lang, prefs)
     agent = VisitAgent(ctl)
 
     async def on_user_action(data: rtc.RpcInvocationData) -> str:
