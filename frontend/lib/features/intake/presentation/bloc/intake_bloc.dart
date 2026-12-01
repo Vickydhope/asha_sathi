@@ -78,7 +78,13 @@ class IntakeBloc extends Bloc<IntakeEvent, IntakeSession<Surface>> {
       _session.setLanguage(e.language);
       _profile.setLanguage(e.language); // survives a reload
     });
-    on<IntakeVoiceChanged>((e, _) => _profile.setVoice(e.voice));
+    on<IntakeVoiceChanged>((e, _) {
+      _profile.setVoice(e.voice);
+      _session.setMuteWhileAgentSpeaks(
+        e.voice.muteWhileSpeaking,
+      ); // now, even mid-visit
+    });
+    _session.setMuteWhileAgentSpeaks(_profile.voice.muteWhileSpeaking);
     on<IntakeDisconnectRequested>(
       (e, _) => _session.disconnect(notice: e.notice),
     );

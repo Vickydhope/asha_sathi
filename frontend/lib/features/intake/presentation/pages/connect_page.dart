@@ -1110,6 +1110,13 @@ void showSettingsSheet(BuildContext context) {
                   showProfileSheet(context);
                 },
               ),
+              SwitchListTile(
+                secondary: Icon(Icons.mic_off_outlined, color: p.rose),
+                title: Text(lang.tr('mute_speaking')),
+                subtitle: Text(lang.tr('mute_speaking_desc')),
+                value: v.muteWhileSpeaking,
+                onChanged: (b) => setVoice(v.copyWith(muteWhileSpeaking: b)),
+              ),
               const SizedBox(height: 6),
               Text(
                 '${lang.tr('advanced')} · Voice provider',

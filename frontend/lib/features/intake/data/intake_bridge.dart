@@ -32,6 +32,8 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
   final List<CatalogImplementation> _catalogs;
   final _sessions = StreamController<IntakeSession<IntakeSurface>>.broadcast();
   IntakeSession<IntakeSurface> _session;
+  bool _muteWhileAgentSpeaks = false;
+  bool _micLive = false; // what the room's mic track is set to right now
 
   Room? _room;
   EventsListener<RoomEvent>? _events;
@@ -116,6 +118,7 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
     try {
       await room.connect(config.url.trim(), config.token.trim());
       await room.localParticipant?.setMicrophoneEnabled(true);
+      _micLive = true;
       await _announceLanguage(room, config.language);
       await room.startAudio(); // web autoplay policy
       room.remoteParticipants.values.forEach(_readAgent);
@@ -151,6 +154,7 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
     if (p.attributes['saathi.error'] case final String e
         when e.isNotEmpty && e != _session.error) {
       _emit(_session.copyWith(agent: AgentActivity.waiting, error: () => e));
+      _syncMicQuietly();
       return;
     }
     final state = p.attributes[_agentStateKey];
@@ -163,7 +167,23 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
       _ => AgentActivity.waiting,
     };
     _emit(_session.copyWith(agent: activity));
+    _syncMicQuietly();
   }
+
+  /// The mic is live when she has it on, except while Saathi speaks with
+  /// "mute while Saathi speaks" set, so background noise can't cut her off.
+  Future<void> _syncMic() async {
+    final live =
+        _session.micEnabled &&
+        !(_muteWhileAgentSpeaks && _session.agent == AgentActivity.speaking);
+    if (live == _micLive) return;
+    _micLive = live;
+    await _room?.localParticipant?.setMicrophoneEnabled(live);
+  }
+
+  void _syncMicQuietly() => unawaited(
+    _syncMic().catchError((Object e) => debugPrint('Microphone: $e')),
+  );
 
   /// `a2ui.render` handler: always answers JSON `{ok, errors}`.
   Future<String> _onRender(RpcInvocationData data) async {
@@ -228,12 +248,18 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
   @override
   Future<Result<void>> setMicEnabled(bool enabled) async {
     try {
-      await _room?.localParticipant?.setMicrophoneEnabled(enabled);
       _emit(_session.copyWith(micEnabled: enabled));
+      await _syncMic();
       return const Result.success(null);
     } catch (e) {
       return Result.failure(Failure('Microphone error: $e'));
     }
+  }
+
+  @override
+  void setMuteWhileAgentSpeaks(bool on) {
+    _muteWhileAgentSpeaks = on;
+    _syncMicQuietly();
   }
 
   @override
@@ -271,5 +297,6 @@ class IntakeBridge implements IntakeSessionRepository<IntakeSurface> {
     _processor = null;
     _agentIdentity = null;
     _endedReason = null;
+    _micLive = false;
   }
 }

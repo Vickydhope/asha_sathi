@@ -146,6 +146,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
   static const _speakerKey = 'voice_speaker';
   static const _paceKey = 'voice_pace';
   static const _hinglishKey = 'voice_hinglish';
+  static const _muteKey = 'mute_while_speaking';
 
   @override
   VoiceSettings get voice => VoiceSettings(
@@ -155,6 +156,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
     speaker: _prefs.getString(_speakerKey),
     pace: _prefs.getDouble(_paceKey),
     hinglish: _prefs.getBool(_hinglishKey) ?? false,
+    muteWhileSpeaking: _prefs.getBool(_muteKey) ?? false,
   );
 
   @override
@@ -168,5 +170,6 @@ class ProfileRepositoryImpl implements ProfileRepository {
         ? _prefs.remove(_paceKey)
         : _prefs.setDouble(_paceKey, pace));
     await _prefs.setBool(_hinglishKey, v.hinglish);
+    await _prefs.setBool(_muteKey, v.muteWhileSpeaking);
   }
 }

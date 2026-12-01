@@ -7,6 +7,9 @@ abstract interface class IntakeSessionRepository<S> {
   Future<Result<void>> connect(ConnectionConfig config);
   Future<Result<void>> setMicEnabled(bool enabled);
 
+  /// Keep the mic off while the agent speaks (the user's own mute still wins).
+  void setMuteWhileAgentSpeaks(bool on);
+
   /// Language for the next visit (chosen in Settings).
   void setLanguage(AppLanguage language);
 

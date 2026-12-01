@@ -39,5 +39,10 @@ void main() {
     // "Default" speaker clears the saved one.
     await ProfileRepositoryImpl(prefs).setVoice(v.copyWith(speaker: () => null));
     expect(ProfileRepositoryImpl(prefs).voice.speaker, isNull);
+
+    // Mute-while-speaking is off by default and remembered once switched on.
+    expect(first.muteWhileSpeaking, isFalse);
+    await ProfileRepositoryImpl(prefs).setVoice(v.copyWith(muteWhileSpeaking: true));
+    expect(ProfileRepositoryImpl(prefs).voice.muteWhileSpeaking, isTrue);
   });
 }

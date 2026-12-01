@@ -19,6 +19,7 @@ class VoiceSettings {
     this.speaker,
     this.pace,
     this.hinglish = false,
+    this.muteWhileSpeaking = false,
   });
   final VoiceProvider provider;
 
@@ -29,16 +30,22 @@ class VoiceSettings {
   /// LiveKit Inference: Hinglish speech recognition (Deepgram "multi"; no Marathi).
   final bool hinglish;
 
+  /// Mic off while Saathi speaks, so background noise can't cut her off.
+  /// She can't be interrupted by voice then; taps still work.
+  final bool muteWhileSpeaking;
+
   VoiceSettings copyWith({
     VoiceProvider? provider,
     String? Function()? speaker,
     double? pace,
     bool? hinglish,
+    bool? muteWhileSpeaking,
   }) => VoiceSettings(
     provider: provider ?? this.provider,
     speaker: speaker != null ? speaker() : this.speaker,
     pace: pace ?? this.pace,
     hinglish: hinglish ?? this.hinglish,
+    muteWhileSpeaking: muteWhileSpeaking ?? this.muteWhileSpeaking,
   );
 }
 

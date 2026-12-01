@@ -197,6 +197,16 @@ const Map<String, (String hi, String mr, String en)> _t = {
   ),
   'connect': ('कनेक्ट करें', 'कनेक्ट करा', 'Connect'),
   'advanced': ('उन्नत', 'प्रगत', 'Advanced'),
+  'mute_speaking': (
+    'Saathi बोलते समय माइक बंद',
+    'Saathi बोलताना माइक बंद',
+    'Mute mic while Saathi speaks',
+  ),
+  'mute_speaking_desc': (
+    'शोर से Saathi बीच में नहीं रुकेगी। उसे आवाज़ से रोक नहीं पाएँगी; टैप काम करेगा।',
+    'आवाजामुळे Saathi मध्येच थांबणार नाही. तिला आवाजाने थांबवता येणार नाही; टॅप चालेल.',
+    'Background noise won\'t cut Saathi off. You can\'t interrupt her by voice; taps still work.',
+  ),
   'profile': ('साथी प्रोफ़ाइल', 'साथी प्रोफाइल', 'Saathi profile'),
   'profile_desc': (
     'अपना नाम चुनें। आपकी महिलाओं की सूची और विज़िट इसी से जुड़ी हैं।',
