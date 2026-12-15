@@ -26,6 +26,8 @@ speaks, flags danger signs immediately, and produces the paperwork at the end.
 > Clinical thresholds are prototype values for a demo. Review them against current MoHFW/NHM
 > and state protocols before any field use.
 
+**Architecture diagram:** [ASHA Saathi architecture (whiteboard)](https://claude.ai/artifact/36HasfjhxdCQTf9ZMqGftH)
+
 ```
  Flutter (web / Android / iOS / macOS)                         Python (LiveKit Agents 1.9)
 ┌───────────────────────────────────────────┐ audio (WebRTC) ┌────────────────────────────────────┐
